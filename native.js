@@ -1,7 +1,7 @@
 "use strict";
-/* Windows calls made in-process (koffi), so Vulqen needs no helper process:
+/* Windows calls made in-process (koffi), so Orbomi needs no helper process:
    - which app is in front, and its window title (distraction check, stays on this PC)
-   - whether that app fills its whole screen (a game or a video), so Vulqen can step aside */
+   - whether that app fills its whole screen (a game or a video), so Orbomi can step aside */
 let api = null;
 try {
   const koffi = require("koffi");

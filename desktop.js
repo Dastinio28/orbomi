@@ -1,7 +1,7 @@
-// Chat assistants' desktop apps (ChatGPT, Claude, Grok, DeepSeek), watched by hook/vulqen-watch.exe through UI Automation.
+// Chat assistants' desktop apps (ChatGPT, Claude, Grok, DeepSeek), watched by hook/orbomi-watch.exe through UI Automation.
 // The watcher reports each app window's chat title and whether an answer is being written; this module turns that
 // into the same "run" / "done" events the browser extension sends (agents.fromChat), and brings a window back to
-// the front when its conversation is opened from Vulqen. Codex inside the ChatGPT app is left to the Codex reader.
+// the front when its conversation is opened from Orbomi. Codex inside the ChatGPT app is left to the Codex reader.
 "use strict";
 const { spawn } = require("child_process"), crypto = require("crypto");
 

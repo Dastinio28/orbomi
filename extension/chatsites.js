@@ -1,12 +1,12 @@
-// Vulqen extension, on claude.ai, chat.deepseek.com, grok.com and x.com/i/grok: tells the Vulqen app when the
-// assistant starts and finishes an answer in this tab. Only the chat's title and address are sent, to the Vulqen app
+// Orbomi extension, on claude.ai, chat.deepseek.com, grok.com and x.com/i/grok: tells the Orbomi app when the
+// assistant starts and finishes an answer in this tab. Only the chat's title and address are sent, to the Orbomi app
 // on this PC (127.0.0.1). What you write and what the assistant answers are never read out of the page.
 // An answer is being written while the page shows a "Stop" button, or while the conversation keeps growing right
 // after you sent a message; it is finished once neither is true for a few seconds.
 (() => {
   'use strict';
-  if (window.__vulqenChat) return;
-  window.__vulqenChat = true;
+  if (window.__orbomiChat) return;
+  window.__orbomiChat = true;
 
   const host = location.hostname;
   const SITE = host === 'claude.ai' ? 'claudeai' : host === 'chat.deepseek.com' ? 'deepseek' : host === 'grok.com' || host === 'x.com' ? 'grok' : null;

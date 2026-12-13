@@ -1,12 +1,12 @@
-// Vulqen extension, on chatgpt.com: tells the Vulqen app when ChatGPT starts and finishes an answer in this tab.
+// Orbomi extension, on chatgpt.com: tells the Orbomi app when ChatGPT starts and finishes an answer in this tab.
 // It sends only the chat's title (and the first words of the last question, to name a chat that has no title yet)
-// to the extension, which passes them to the Vulqen app on this PC (127.0.0.1). Answers are watched, never sent.
+// to the extension, which passes them to the Orbomi app on this PC (127.0.0.1). Answers are watched, never sent.
 // Two page layouts are understood: the 2026 one (turns with data-turn-key and data-talvt-turn-state, the question in
 // data-user-message-bubble, the answer in data-chatgpt-assistant-response) and the older one (data-message-author-role).
 (() => {
   'use strict';
-  if (window.__vulqenChat) return;
-  window.__vulqenChat = true;
+  if (window.__orbomiChat) return;
+  window.__orbomiChat = true;
 
   const Q_SEL = '[data-user-message-bubble], [data-message-author-role="user"]';
   const A_SEL = '[data-chatgpt-assistant-response], [data-message-author-role="assistant"]';

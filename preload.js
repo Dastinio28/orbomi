@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 const on = (channel, cb) => ipcRenderer.on(channel, (_e, data) => cb(data));
 const send = (channel, data) => ipcRenderer.send(channel, data);
 
-contextBridge.exposeInMainWorld("vulqen", {
+contextBridge.exposeInMainWorld("orbomi", {
   /* mascot window */
   load: () => ipcRenderer.invoke("store:load"),
   saveTasks: (tasks) => send("store:tasks", tasks),

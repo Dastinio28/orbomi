@@ -1,9 +1,9 @@
-// Build Windows de Vulqen, signé dès qu'une signature est configurée.
+// Build Windows de Orbomi, signé dès qu'une signature est configurée.
 //
 //   node tools/build.js          build NSIS + portable + MSI (dist/)
 //   node tools/build.js --dry    affiche seulement le mode de signature retenu
 //
-// Signature lue hors du projet, dans %APPDATA%\Vulqen-build\signing.json
+// Signature lue hors du projet, dans %APPDATA%\Orbomi-build\signing.json
 // (jamais dans le dépôt). Deux formes acceptées :
 //
 // 1) Azure Artifact Signing (ex-Trusted Signing, 9,99 $/mois) :
@@ -11,13 +11,13 @@
 //      "azure": {
 //        "publisherName": "Nom exact du certificat",
 //        "endpoint": "https://weu.codesigning.azure.net/",
-//        "codeSigningAccountName": "vulqen",
-//        "certificateProfileName": "vulqen-public",
+//        "codeSigningAccountName": "orbomi",
+//        "certificateProfileName": "orbomi-public",
 //        "tenantId": "...", "clientId": "...", "clientSecret": "..."
 //      }
 //    }
 // 2) Certificat classique (.pfx, OV d'une autorité) :
-//    { "pfx": { "path": "C:\\...\\vulqen.pfx", "password": "..." } }
+//    { "pfx": { "path": "C:\\...\\orbomi.pfx", "password": "..." } }
 //
 // Sans fichier : build non signé (SmartScreen affichera « Windows a protégé
 // votre ordinateur » sur toute nouvelle version).
@@ -29,7 +29,7 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const DRY = process.argv.includes('--dry');
-const CFG = path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Vulqen-build', 'signing.json');
+const CFG = path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'Orbomi-build', 'signing.json');
 
 function readSigning() {
   if (!fs.existsSync(CFG)) return null;

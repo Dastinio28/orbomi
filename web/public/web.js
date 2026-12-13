@@ -1,13 +1,21 @@
-/* Vulqen in a browser / on a phone: stands in for the desktop app's main process.
-   Data stays in this browser, and syncs with Vulqen on a PC once linked (QR code from the PC). */
+/* Orbomi in a browser / on a phone: stands in for the desktop app's main process.
+   Data stays in this browser, and syncs with Orbomi on a PC once linked (QR code from the PC). */
 (function () {
 "use strict";
-if (window.vulqen) return;
-const VS = window.VulqenSync, KEY = "vulqen.web.v1", OLD_KEY = "veyra.web.v1", VERSION = "0.7.0";
+if (window.orbomi) return;
+const VS = window.OrbomiSync, KEY = "orbomi.web.v1", OLD_KEY = "veyra.web.v1", VERSION = "0.7.0";
 document.documentElement.classList.add("web");
 const DEF = { size: 96, tint: "lavender", eyesFollow: true, idleLife: true, bubbles: true, onTop: true, watch: false, watchAlways: false, graceMin: 10, throwing: false, confetti: true, autoBreak: true, breakMin: 5, sites: [] };
 let st = {};
-try { st = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY)) || {}; } catch (_) { st = {}; }   // data saved before the rename is kept
+// data saved before a rename is kept: under an old key in this browser, or carried over from vulqen.web.app (#import=...)
+let carried = null;
+try {
+  const m = location.hash.match(/import=([A-Za-z0-9_-]+)/);
+  if (m) carried = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")))));
+} catch (_) { carried = null; }
+try { st = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem("vulqen.web.v1") || localStorage.getItem(OLD_KEY)) || carried || {}; } catch (_) { st = carried || {}; }
+if (carried && !localStorage.getItem(KEY)) { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (_) {} }
+if (carried && !/link=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
 st.tasks = Array.isArray(st.tasks) ? st.tasks : [];
 st.focusMin = st.focusMin || 25;
 st.stats = st.stats || { days: {} };
@@ -89,7 +97,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) { ti
 addEventListener("hashchange", () => { if (takeLink()) { save(); emit("sync", syncInfo()); sync(); } });
 addEventListener("online", () => sync());
 
-window.vulqen = {
+window.orbomi = {
   platform: "web",
   hubLoad: async () => {
     tick(); setTimeout(sync, 400);

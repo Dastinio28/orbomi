@@ -1,4 +1,4 @@
-// Puts the inline VULQEN wordmark between markers in each file given:
+// Puts the inline ORBOMI wordmark between markers in each file given:
 //   <!--wm-->...<!--/wm-->   flat wordmark (renderer/brand/wordmark-inline.svg), for sizes under ~24 px
 //   <!--wmc-->...<!--/wmc--> wordmark C "relief doux" (renderer/brand/wordmark-c-inline.svg), ids made unique per copy
 // Pages using <!--wmc--> need the --wm-* variables of renderer/brand/wordmark-c.css.

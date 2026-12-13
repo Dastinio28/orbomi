@@ -1,10 +1,10 @@
-// Vulqen extension, on Outlook on the web (outlook.live.com, outlook.office.com, outlook.cloud.microsoft): tells the
-// Vulqen app on this PC (127.0.0.1) each account's unread count in its Inbox and, for the mails listed on screen, their
-// sender and subject, so Vulqen can tell you when a mail arrives. Nothing else of your mail is read or sent anywhere.
+// Orbomi extension, on Outlook on the web (outlook.live.com, outlook.office.com, outlook.cloud.microsoft): tells the
+// Orbomi app on this PC (127.0.0.1) each account's unread count in its Inbox and, for the mails listed on screen, their
+// sender and subject, so Orbomi can tell you when a mail arrives. Nothing else of your mail is read or sent anywhere.
 (() => {
   'use strict';
-  if (window.__vulqenOutlook) return;
-  window.__vulqenOutlook = true;
+  if (window.__orbomiOutlook) return;
+  window.__orbomiOutlook = true;
 
   const EMAIL = /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/;
   const UNREAD = /^\s*(unread|non lu|no le[ií]do|ungelesen|non letto|n[ãa]o lid[oa]|ongelezen|nieprzeczytan|непрочитан|未読|未读|읽지 않음)/i;

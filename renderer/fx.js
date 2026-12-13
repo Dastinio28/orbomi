@@ -1,8 +1,8 @@
-/* Full-screen overlay: when you get distracted, Vulqen throws things at the middle of your screen.
+/* Full-screen overlay: when you get distracted, Orbomi throws things at the middle of your screen.
    They fly toward you, hit the glass, stay stuck there while you are distracted, then fall away. */
 (function () {
 "use strict";
-const api = window.vulqen, T = window.THREE, { makeEnv, makeProp } = window.VulqenKit;
+const api = window.orbomi, T = window.THREE, { makeEnv, makeProp } = window.OrbomiKit;
 const canvas = document.getElementById("fx");
 const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" }); r.debug.checkShaderErrors = false;
 r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));

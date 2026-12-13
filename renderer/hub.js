@@ -1,7 +1,7 @@
 (function () {
 "use strict";
-const api = window.vulqen, T = window.THREE;
-const { Vulqen, makeEnv, TINTS } = window.VulqenKit;
+const api = window.orbomi, T = window.THREE;
+const { Orbomi, makeEnv, TINTS } = window.OrbomiKit;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], DOWFULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -12,8 +12,8 @@ const fmt = (sec) => { sec = Math.max(0, Math.ceil(sec)); return String(Math.flo
 const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const WEB = api.platform === "web";                 // the same app runs in a browser / on a phone (no desktop mascot there)
 document.documentElement.classList.toggle("web", WEB);
-const SV = window.VulqenSync || {};
-const WEB_URL = SV.WEB || "https://vulqen.web.app", DL_URL = SV.DOWNLOAD || "https://github.com/Dastinio28/vulqen/releases/latest/download/Vulqen-Setup.exe";
+const SV = window.OrbomiSync || {};
+const WEB_URL = SV.WEB || "https://orbomi.web.app", DL_URL = SV.DOWNLOAD || "https://github.com/Dastinio28/orbomi/releases/latest/download/Orbomi-Setup.exe";
 let SYNC = { enabled: false };
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 1900); }
 async function copy(text, msg) {
@@ -21,7 +21,7 @@ async function copy(text, msg) {
   catch (_) { toast("Copy failed. Select the link and copy it."); }
 }
 
-/* ---------- Live Vulqen (sidebar) and her 1:1 double (Size and look) ---------- */
+/* ---------- Live Orbomi (sidebar) and her 1:1 double (Size and look) ---------- */
 function stage(canvas, px) {
   const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
   r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); r.outputEncoding = T.sRGBEncoding; r.setClearColor(0, 0);
@@ -31,7 +31,7 @@ function stage(canvas, px) {
   sc.add(new T.HemisphereLight(0xffffff, 0x7f88c4, 0.3));
   const k = new T.DirectionalLight(0xffffff, 0.55); k.position.set(-2.5, 3.5, 4); sc.add(k);
   const m = new T.DirectionalLight(0xffffff, 0.45); m.position.set(1.5, 2, -4); sc.add(m);
-  const v = new Vulqen(); sc.add(v.world);
+  const v = new Orbomi(); sc.add(v.world);
   const st = { r, sc, cam, v, canvas, px: 0, visible: true,
     setSize(p) { if (p === st.px) return; st.px = p; r.setSize(p, p, false); canvas.style.width = canvas.style.height = p + "px"; } };
   st.setSize(px);
@@ -112,9 +112,9 @@ const GROUPS = [
   { id: "agents", name: "Agents", views: [["agents", "Agents"]] },
   { id: "inbox", name: "Inbox", views: [["mail", "Mail and calendar"]] },
   { id: "week", name: "Week", views: [["review", "Week"]] },
-  { id: "settings", name: "Settings", views: [["vulqen", WEB ? "Look" : "Size and look"], ["behavior", "Behavior"], ["phone", "Phone and sharing"], ["team", "Team"]] }
+  { id: "settings", name: "Settings", views: [["orbomi", WEB ? "Look" : "Size and look"], ["behavior", "Behavior"], ["phone", "Phone and sharing"], ["team", "Team"]] }
 ];
-const VIEW_ALIAS = { week: "review", calendar: "mail", look: "vulqen", size: "vulqen", appearance: "vulqen", shortcuts: "behavior", sharing: "phone", overview: "home" };
+const VIEW_ALIAS = { week: "review", calendar: "mail", look: "orbomi", size: "orbomi", appearance: "orbomi", shortcuts: "behavior", sharing: "phone", overview: "home" };
 const VIEW_ORDER = GROUPS.flatMap((g) => g.views.map((x) => x[0]));
 const groupOf = (v) => GROUPS.find((g) => g.views.some((x) => x[0] === v)) || GROUPS[0];
 const GLAST = {};                 // the page last open in each place
@@ -177,8 +177,8 @@ function go(v) {
   $$(".view").forEach((s) => s.classList.toggle("on", s.dataset.view === v));
   $("#main").scrollTop = 0; if (WEB && window.scrollY > 200) window.scrollTo({ top: 0 });
   renderSubnav(); moveInd();
-  if (v === "vulqen" && !WEB) ensureDio();
-  if (dio) dio.visible = v === "vulqen";
+  if (v === "orbomi" && !WEB) ensureDio();
+  if (dio) dio.visible = v === "orbomi";
   if (v === "home") renderHome(true);
   if (v === "focus" && !WEB) offerClipboard();
   if (!WEB) {
@@ -198,7 +198,7 @@ function compileAll(st) {
   try { st.r.compile(st.sc, st.cam); } catch (_) {}
   for (const o of hid) o.visible = false;
 }
-if (!WEB) setTimeout(() => (window.requestIdleCallback || setTimeout)(() => { try { compileAll(hero); if (!dio) { ensureDio(); dio.visible = view === "vulqen"; } compileAll(dio); } catch (_) {} }, { timeout: 4000 }), 2500);
+if (!WEB) setTimeout(() => (window.requestIdleCallback || setTimeout)(() => { try { compileAll(hero); if (!dio) { ensureDio(); dio.visible = view === "orbomi"; } compileAll(dio); } catch (_) {} }, { timeout: 4000 }), 2500);
 $$(".nav [data-grp]").forEach((b) => b.addEventListener("click", () => go(b.dataset.grp)));
 document.addEventListener("click", (e) => { const g = e.target.closest("[data-go]"); if (g) go(g.dataset.go); });
 
@@ -210,7 +210,7 @@ $("#quit").addEventListener("click", () => api.quit());
 $("#awake").addEventListener("click", () => { if (AWAKE) api.sleep(); else api.wake(); });
 function renderAwake() {
   const s = $("#awake"); s.setAttribute("aria-checked", String(AWAKE));
-  $("#awake-l").textContent = AWAKE ? "Vulqen is awake" : "Vulqen is asleep";
+  $("#awake-l").textContent = AWAKE ? "Orbomi is awake" : "Orbomi is asleep";
 }
 
 /* ---------- Home ---------- */
@@ -236,9 +236,9 @@ function renderHome(replay) {
   $("#h-greet").textContent = greeting();
   const TD = todays(), left = TD.filter((t) => !t.done).length, done = TD.length - left;
   let status;
-  if (!AWAKE) status = "Vulqen is asleep. Wake her to get your list and the focus timer back on screen.";
-  else if (FST.mode === "focus") status = "A focus is running. Vulqen is watching for distractions.";
-  else if (FST.mode === "pause") status = "Break time. Vulqen will call you back when it ends.";
+  if (!AWAKE) status = "Orbomi is asleep. Wake her to get your list and the focus timer back on screen.";
+  else if (FST.mode === "focus") status = "A focus is running. Orbomi is watching for distractions.";
+  else if (FST.mode === "pause") status = "Break time. Orbomi will call you back when it ends.";
   else if (!TD.length) status = "Nothing on today's list yet. Add a task, then start a focus.";
   else if (!left) status = "Everything on today's list is done.";
   else status = left + (left > 1 ? " tasks" : " task") + " left for today.";
@@ -349,7 +349,7 @@ function renderRun() {
   }
   const ch = FST.chain && FST.chain[1] > 1 ? FST.chain : null;
   $("#now-title").textContent = FST.mode === "pause" ? (ch && ch[2] ? "Break · then " + (ch[0] + 1) + " of " + ch[1] : "Break") : ch && FST.mode === "focus" ? "Focus " + ch[0] + " of " + ch[1] : "Focus now";
-  if (WEB) document.title = on ? fmt(Math.max(0, FST.end - Date.now()) / 1000) + " · " + (FST.mode === "pause" ? "Break" : "Focus") + " · Vulqen" : "Vulqen";
+  if (WEB) document.title = on ? fmt(Math.max(0, FST.end - Date.now()) / 1000) + " · " + (FST.mode === "pause" ? "Break" : "Focus") + " · Orbomi" : "Orbomi";
 }
 setInterval(() => { if (FST.mode !== "repos") renderRun(); else if (view === "focus") $("#f-ends").textContent = "Ends at " + hhmm(Date.now() + FOCUS_MIN * 60000) + " if you start now."; }, 1000);
 
@@ -418,7 +418,7 @@ function ensureDio() {
   dio = stage($("#dv"), SET.size || 96); stages.push(dio);
   dio.v.setTint(TINTS[SET.tint] || TINTS.lavender); dio.v.life = SET.idleLife !== false;
   renderSize(SET.size, true);
-  const dv = $("#d-vulqen"); let start = null;
+  const dv = $("#d-orbomi"); let start = null;
   const down = (e) => { start = { x: e.clientX, y: e.clientY, s: SET.size }; dv.classList.add("drag"); e.target.setPointerCapture(e.pointerId); e.preventDefault(); };
   const move = (e) => { if (!start) return; const d = ((start.x - e.clientX) + (start.y - e.clientY)) / 1.4; setSize(start.s + d, "drag"); };
   const up = () => { if (!start) return; start = null; dv.classList.remove("drag"); setSize(SET.size, "commit"); };
@@ -433,7 +433,7 @@ function renderSize(px, quiet) {
     $(out).textContent = px + " px";
   }
   $$("#size-chips .chip, #w-size-chips .chip").forEach((c) => c.classList.toggle("on", +c.dataset.size === px));
-  const dv = $("#d-vulqen"); dv.style.width = dv.style.height = px + "px";
+  const dv = $("#d-orbomi"); dv.style.width = dv.style.height = px + "px";
   $("#d-size").textContent = px + " px · " + sizeName(px);
   const note = $(".d-note"); note.style.right = (14 + px + 22) + "px"; note.style.bottom = (52 + px * 0.5) + "px";
   if (dio) dio.setSize(px);
@@ -621,7 +621,7 @@ function renderWelcome() {
   else requestAnimationFrame(() => { const c = wSteps()[wStep]; if (c && c.offsetHeight) $("#w-track").style.height = c.offsetHeight + "px"; });
   $$("#w-dots i").forEach((d, i) => d.classList.toggle("on", i === wStep));
   $("#w-back").style.visibility = wStep ? "visible" : "hidden";
-  $("#w-next").textContent = wStep === n - 1 ? "Start using Vulqen" : "Next";
+  $("#w-next").textContent = wStep === n - 1 ? "Start using Orbomi" : "Next";
 }
 let MODE = "individual", joining = false;
 $$(".mode").forEach((b) => b.addEventListener("click", () => {
@@ -639,20 +639,20 @@ async function welcomeNext() {
       const code = $("#w-code").value.trim();
       if (!code) { $("#w-err").textContent = "Type the team code from your admin, or choose Individual."; return; }
       if (joining) return; joining = true; $("#w-next").disabled = true; $("#w-err").textContent = "";
-      const r = await api.teamJoin(code).catch(() => ({ ok: false, error: "Can't reach Vulqen's servers right now." }));
+      const r = await api.teamJoin(code).catch(() => ({ ok: false, error: "Can't reach Orbomi's servers right now." }));
       joining = false; $("#w-next").disabled = false;
       if (!r.ok) { $("#w-err").textContent = r.error; react("colere", 1200); return; }
       renderTeam(r.team); toast("You joined " + r.team.name);
     } else api.setMode("individual");
   }
-  if (wStep < steps.length - 1) { wStep++; renderWelcome(); hero.v.poke(); const nx = steps[wStep]; say(nx.querySelector("#w-size") ? "Make me as big as you like." : nx.querySelector("#w-presets") ? "How long can you focus?" : nx.classList.contains("w-conn") ? "I found a few things on this PC." : "Hi, I'm Vulqen!"); return; }
+  if (wStep < steps.length - 1) { wStep++; renderWelcome(); hero.v.poke(); const nx = steps[wStep]; say(nx.querySelector("#w-size") ? "Make me as big as you like." : nx.querySelector("#w-presets") ? "How long can you focus?" : nx.classList.contains("w-conn") ? "I found a few things on this PC." : "Hi, I'm Orbomi!"); return; }
   const w = $("#welcome"); w.classList.add("out");
   setTimeout(() => { w.hidden = true; w.classList.remove("out"); }, 350);
   api.welcomeDone(); hero.v.wave(); say("Let's get to work.");
 }
 $("#w-next").addEventListener("click", welcomeNext);
 $("#w-back").addEventListener("click", () => { if (wStep) { wStep--; renderWelcome(); } });
-function showWelcome() { wStep = 0; welcomeDetect(); renderWelcome(); $("#welcome").hidden = false; setTimeout(() => { hero.v.wave(); say("Hi, I'm Vulqen!"); }, 700); }
+function showWelcome() { wStep = 0; welcomeDetect(); renderWelcome(); $("#welcome").hidden = false; setTimeout(() => { hero.v.wave(); say("Hi, I'm Orbomi!"); }, 700); }
 
 /* ---------- Phone and sharing (PC) / link with the PC (web) ---------- */
 function ago(ms) { if (!ms) return "not yet"; const s = Math.round((Date.now() - ms) / 1000); return s < 45 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) === 1 ? "yesterday" : Math.round(s / 86400) + " days ago"; }
@@ -660,7 +660,7 @@ let qrFor = null, syncSeen = false;
 function renderSync(info) {
   const was = !!SYNC.enabled;
   SYNC = info || SYNC;
-  if (WEB && info && !was && SYNC.enabled && syncSeen) { toast("Linked to Vulqen on your PC"); say("Linked to your PC!"); hero.v.wave(); }
+  if (WEB && info && !was && SYNC.enabled && syncSeen) { toast("Linked to Orbomi on your PC"); say("Linked to your PC!"); hero.v.wave(); }
   syncSeen = true;
   if (!WEB) {
     $("#sync-off").hidden = !!SYNC.enabled; $("#sync-onv").hidden = !SYNC.enabled;
@@ -668,12 +668,12 @@ function renderSync(info) {
       const q = window.qrcode(0, "M"); q.addData(SYNC.link); q.make();
       $("#qr").innerHTML = q.createSvgTag({ cellSize: 6, margin: 3, scalable: true }); qrFor = SYNC.link;
     }
-    $("#sync-status").textContent = SYNC.error ? "Can't reach the internet right now. Vulqen will try again." : "Last sync " + ago(SYNC.last) + ".";
+    $("#sync-status").textContent = SYNC.error ? "Can't reach the internet right now. Orbomi will try again." : "Last sync " + ago(SYNC.last) + ".";
   } else {
     const on = !!SYNC.enabled;
     $("#link-title").textContent = on ? "Linked to your PC" : "Your PC";
-    $("#link-text").textContent = on ? (SYNC.error ? "Linked to Vulqen on your PC. Offline for now: changes will sync when you're back online." : "Tasks, focus and your week stay in sync with Vulqen on your PC. Last sync " + ago(SYNC.last) + ".")
-      : "Have Vulqen on Windows? Open her app, go to Phone and sharing, then scan the code with this phone. Your tasks and focus will follow you.";
+    $("#link-text").textContent = on ? (SYNC.error ? "Linked to Orbomi on your PC. Offline for now: changes will sync when you're back online." : "Tasks, focus and your week stay in sync with Orbomi on your PC. Last sync " + ago(SYNC.last) + ".")
+      : "Have Orbomi on Windows? Open her app, go to Phone and sharing, then scan the code with this phone. Your tasks and focus will follow you.";
     $("#link-off").hidden = !on;
   }
 }
@@ -696,7 +696,7 @@ function renderUpdate(u) {
   const row = $("#update-row"); if (!u || !row) return;
   const ready = u.status === "ready", dl = u.status === "downloading";
   row.hidden = !(ready || dl);
-  $("#update-l").textContent = ready ? "Vulqen " + u.version + " is ready" : "Downloading " + (u.version || "update") + (u.percent ? " · " + u.percent + "%" : "");
+  $("#update-l").textContent = ready ? "Orbomi " + u.version + " is ready" : "Downloading " + (u.version || "update") + (u.percent ? " · " + u.percent + "%" : "");
   $("#update-go").hidden = !ready;
 }
 if (api.onUpdate) { api.onUpdate(renderUpdate); $("#update-go").addEventListener("click", () => { say("See you in a second."); api.installUpdate(); }); }
@@ -736,7 +736,7 @@ api.hubLoad().then((d) => {
   setFocus(FOCUS_MIN, "init"); renderAwake(); renderTasks(); renderRun(); syncControls();
   renderSync(d.sync);
   renderUpdate(d.update);
-  if (d.linkedNow) { setTimeout(() => { toast("Linked to Vulqen on your PC"); say("Linked to your PC!"); hero.v.wave(); }, 900); }
+  if (d.linkedNow) { setTimeout(() => { toast("Linked to Orbomi on your PC"); say("Linked to your PC!"); hero.v.wave(); }, 900); }
   go(d.view || "home");
   say(idleLine());
   hero.v.spawn();
@@ -757,8 +757,8 @@ const esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, (c) => ({ "&": 
 const CONN_TXT = {
   claude: { on: "Connected", off: "Not connected", missing: "Not connected (Claude Code not found yet)", stale: "Needs an update: click Connect", error: "" },
   codex: { on: "Connected", off: "Not connected", missing: "Codex isn't on this PC yet", stale: "Needs an update: click Connect", other: "", error: "" },
-  cli: { on: "Installed: vulqen run", off: "Not installed", stale: "Needs an update: click Install", error: "" },
-  desk: { on: "Connected: the desktop apps on this PC", off: "Not connected", error: "Couldn't start: close and reopen Vulqen" }
+  cli: { on: "Installed: orbomi run", off: "Not installed", stale: "Needs an update: click Install", error: "" },
+  desk: { on: "Connected: the desktop apps on this PC", off: "Not connected", error: "Couldn't start: close and reopen Orbomi" }
 };
 const CHATS = new Set(["chatgpt", "claudeai", "deepseek", "grok"]);
 const DESK_NAME = { chatgpt: "ChatGPT", claudeai: "Claude", deepseek: "DeepSeek", grok: "Grok" };
@@ -783,7 +783,7 @@ function renderAgents(st) {
     $(".c-st", cc).textContent = apps.length ? "Connected · watching " + apps.join(", ") + (AG.chat ? " · last answer " + ago(AG.chat) : "") : "Connected · starts with the ChatGPT or Claude app";
   }
   cc.classList.toggle("on", dk.state === "on" || !!ext);
-  $("#chat-ext-st").textContent = ext ? "Connected" + (ext.browser ? " · " + ext.browser : "") : "Needs the Vulqen extension";
+  $("#chat-ext-st").textContent = ext ? "Connected" + (ext.browser ? " · " + ext.browser : "") : "Needs the Orbomi extension";
   $("#chat-btn").hidden = !!ext;
   $("#chat-btn").textContent = $("#chat-setup").hidden ? "Set up" : "Hide";
   for (const id of ["chat-setup", "ext-setup", "w-ext-setup"]) setupState($("#" + id), !!ext);
@@ -797,12 +797,12 @@ function buildSetup(box) {
   box.innerHTML = '<div class="setup-br" role="group" aria-label="Browser"></div><ol class="setup-steps">'
     + '<li><b>Open the extensions page</b><span class="s-page"></span><button type="button" class="btn sm" data-step="page">Open and copy</button></li>'
     + '<li><b>Turn on Developer mode</b><span class="s-dev"></span></li>'
-    + '<li><b>Load unpacked</b><span>Click <i>Load unpacked</i>, paste the folder Vulqen copies (Ctrl+V), then <i>Select folder</i>.</span><button type="button" class="btn sm" data-step="folder">Copy the folder</button></li>'
+    + '<li><b>Load unpacked</b><span>Click <i>Load unpacked</i>, paste the folder Orbomi copies (Ctrl+V), then <i>Select folder</i>.</span><button type="button" class="btn sm" data-step="folder">Copy the folder</button></li>'
     + '</ol><p class="setup-st"><span class="dot"></span><span class="t">Waiting for the extension…</span></p>';
   box.dataset.br = "chrome";
   const paint = () => {
     const br = box.dataset.br, name = br === "edge" ? "Edge" : "Chrome";
-    $(".s-page", box).innerHTML = "Vulqen opens " + name + " and copies <i>" + br + "://extensions</i>: paste it in the address bar (Ctrl+V), then Enter.";
+    $(".s-page", box).innerHTML = "Orbomi opens " + name + " and copies <i>" + br + "://extensions</i>: paste it in the address bar (Ctrl+V), then Enter.";
     $(".s-dev", box).textContent = br === "edge" ? "The switch in the left column of that page." : "The switch at the top right of that page.";
     $$(".setup-br .chip", box).forEach((c) => c.classList.toggle("on", c.dataset.br === br));
   };
@@ -850,7 +850,7 @@ function fillLogos(root) { $$("[data-brand]", root).forEach((el) => { if (window
 fillLogos(document);
 
 /* ---------- Conversations: a board in four columns (Needs you, Working, Done, Failed) or by project, and one sheet ----------
-   The same words, colours and marks as on Vulqen's ring and card (states.js). */
+   The same words, colours and marks as on Orbomi's ring and card (states.js). */
 let CV = [], cvFilter = "all", cvFlash = null, cvView = "board", cvSel = null;
 const VS = window.VQStates || { word: {}, col: {}, ico: () => "", group: (x) => x, since: () => "", order: [] };
 const CV_SRC = { claude: "Claude Code", codex: "Codex", chatgpt: "ChatGPT", claudeai: "Claude", deepseek: "DeepSeek", grok: "Grok", run: "Command" };
@@ -866,7 +866,7 @@ function inState(c, s, from) {
   for (let i = 0; i < h.length; i++) { if (h[i][0] !== s) continue; const a = Math.max(h[i][1], from || 0), b = i + 1 < h.length ? h[i + 1][1] : Date.now(); n += Math.max(0, b - a); }
   return n;
 }
-// everything on the board: the conversations, and live agents that have none (a `vulqen run` command)
+// everything on the board: the conversations, and live agents that have none (a `orbomi run` command)
 function boardItems() {
   const extra = (AG.list || []).filter((a) => !a.conv).map((a) => ({ id: a.id, src: a.kind, name: a.name, project: a.project, title: a.name, state: a.state, t: a.t, t0: a.since, hist: [[a.state, a.st0 || a.since]], nT: 1, steps: 0, agentOnly: true }));
   return CV.concat(extra).filter((c) => cvFilter === "all" || c.src === cvFilter || (cvFilter === "chats" && CHATS.has(c.src)));
@@ -988,7 +988,7 @@ function renderConvs(list) {
   $("#cv-pane").classList.toggle("empty", none); $("#cv-pane").parentElement.classList.toggle("empty", none); $("#ag-legend").hidden = none; $("#cv-sheet").hidden = none;
   if (none) agentsEmpty(board);
   else if (!items.length) {
-    const msg = cvFilter === "chats" ? "No chat yet. Ask ChatGPT, Claude, DeepSeek or Grok something, in their app or in the browser with the Vulqen extension: each chat whose answer ends shows up here."
+    const msg = cvFilter === "chats" ? "No chat yet. Ask ChatGPT, Claude, DeepSeek or Grok something, in their app or in the browser with the Orbomi extension: each chat whose answer ends shows up here."
       : "Nothing from " + (CV_SRC[cvFilter] || "this agent") + " in the last hour.";
     board.innerHTML = '<p class="cv-none"></p>'; $(".cv-none", board).textContent = msg; board.hidden = false; $("#cv-projects").hidden = true;
   } else if (cvView === "board") renderBoard(items); else renderProjects(items);
@@ -1012,7 +1012,7 @@ async function connectAgent(w, b, onlyOn) {
   if (b) b.disabled = false;
   if (r) renderAgents(r);
   const now = (AG[w] || {}).state;
-  if (now === "on") { react("fait", 1500); say(w === "cli" ? "Installed. Open a new terminal and try vulqen run." : w === "desk" ? "ChatGPT and Claude on this PC now report to me. For DeepSeek and Grok, use their sites with the extension." : (w === "claude" ? "Claude Code" : "Codex") + " now reports to me."); }
+  if (now === "on") { react("fait", 1500); say(w === "cli" ? "Installed. Open a new terminal and try orbomi run." : w === "desk" ? "ChatGPT and Claude on this PC now report to me. For DeepSeek and Grok, use their sites with the extension." : (w === "claude" ? "Claude Code" : "Codex") + " now reports to me."); }
   else if (on) say("Disconnected.");
   else if (AG[w] && AG[w].error) toast(AG[w].error);
   return now === "on";
@@ -1124,7 +1124,7 @@ function renderTeam(t) {
   if (on) JOINING = false;
   const tr = $("#team-row"); if (tr) tr.hidden = on;
   renderSubnav();
-  $("#tm-lede").textContent = on ? "You're part of " + TEAM.name + ". Vulqen stays free for everyone." : "Join your team with the code your admin shares. Vulqen stays free for everyone.";
+  $("#tm-lede").textContent = on ? "You're part of " + TEAM.name + ". Orbomi stays free for everyone." : "Join your team with the code your admin shares. Orbomi stays free for everyone.";
   if (!on) return;
   $("#tm-name").textContent = TEAM.name; $("#tm-code-v").textContent = TEAM.code;
   const p = TEAM.policy || {};
@@ -1145,13 +1145,13 @@ if (!WEB) {
     const code = $("#tm-code").value.trim(); if (!code) return;
     $("#tm-err").textContent = "";
     const b = $("#tm-form button"); b.disabled = true;
-    const r = await api.teamJoin(code).catch(() => ({ ok: false, error: "Can't reach Vulqen's servers right now." }));
+    const r = await api.teamJoin(code).catch(() => ({ ok: false, error: "Can't reach Orbomi's servers right now." }));
     b.disabled = false;
     if (!r.ok) { $("#tm-err").textContent = r.error; react("colere", 1200); return; }
     renderTeam(r.team); react("fait", 1600); say("Welcome to " + r.team.name + "!"); toast("You joined " + r.team.name);
   });
-  $("#tm-create").addEventListener("click", () => api.openUrl("https://getvulqen.web.app/team"));
-  $("#tm-dash").addEventListener("click", () => api.openUrl((TEAM && TEAM.dashboard) || "https://getvulqen.web.app/team"));
+  $("#tm-create").addEventListener("click", () => api.openUrl("https://getorbomi.web.app/team"));
+  $("#tm-dash").addEventListener("click", () => api.openUrl((TEAM && TEAM.dashboard) || "https://getorbomi.web.app/team"));
   $("#tm-leave").addEventListener("click", async () => { const r = await api.teamLeave(); if (r.ok) { renderTeam(null); say("You left the team."); } else toast(r.error); });
   api.onTeam(renderTeam);
   api.onJoin((code) => { JOINING = true; go("team"); if (code) $("#tm-code").value = code; say("Join this team?"); });
@@ -1187,7 +1187,7 @@ function renderQuiet() {
   }));
 }
 
-/* ---------- Music: a playlist link, played or paused from Vulqen's bar ---------- */
+/* ---------- Music: a playlist link, played or paused from Orbomi's bar ---------- */
 let MST = { linked: false, playing: false, busy: false };
 function renderMusic(st) {
   if (st) MST = st;
@@ -1201,7 +1201,7 @@ function renderMusic(st) {
       b.innerHTML = logoHtml(x.id, "", x.name) + esc(x.name);
       b.addEventListener("click", () => {
         api.openUrl(x.home); api.musicWatch();
-        $("#mu-st").textContent = "In " + x.name + ", open a playlist, then Share, Copy link. Vulqen takes it as soon as it's copied.";
+        $("#mu-st").textContent = "In " + x.name + ", open a playlist, then Share, Copy link. Orbomi takes it as soon as it's copied.";
         say("Copy a playlist link in " + x.name + ". I'm watching for it.");
       });
       svc.append(b);
@@ -1210,13 +1210,13 @@ function renderMusic(st) {
   $$("#mu-svc button").forEach((b) => b.classList.toggle("on", !!cur && b.dataset.id === cur));
   if (document.activeElement !== $("#mu-url")) $("#mu-url").value = m.url || "";
   const name = (MSVC.find((x) => x.id === cur) || {}).name || "Playlist";
-  if (!$("#mu-st").dataset.hold) $("#mu-st").textContent = m.url ? name + " linked. Play or pause it from Vulqen's bar, any time." : "No playlist linked yet.";
+  if (!$("#mu-st").dataset.hold) $("#mu-st").textContent = m.url ? name + " linked. Play or pause it from Orbomi's bar, any time." : "No playlist linked yet.";
   const pb = $("#mu-play"); pb.disabled = !m.url || MST.busy; pb.textContent = MST.busy ? "…" : MST.playing ? "Pause" : "Play";
 }
 const musicSvc = (u) => { u = String(u || ""); return /spotify/i.test(u) ? "spotify" : /deezer/i.test(u) ? "deezer" : /music\.youtube\.com/i.test(u) ? "ytmusic" : /music\.apple\.com/i.test(u) ? "applemusic" : /soundcloud\.com/i.test(u) ? "soundcloud" : /tidal\.com/i.test(u) ? "tidal" : /amazon\./i.test(u) ? "amazon" : /youtu/i.test(u) ? "youtube" : ""; };
 async function saveMusic(text, quiet) {
   const r = await api.musicSave(text).catch(() => null);
-  if (!r) { if (!quiet) { $("#mu-st").textContent = "That's not a playlist link Vulqen knows. Copy one from Spotify, Deezer, YouTube Music, Apple Music, SoundCloud, TIDAL, Amazon Music or YouTube."; } return null; }
+  if (!r) { if (!quiet) { $("#mu-st").textContent = "That's not a playlist link Orbomi knows. Copy one from Spotify, Deezer, YouTube Music, Apple Music, SoundCloud, TIDAL, Amazon Music or YouTube."; } return null; }
   SET.music = { url: r.url }; $("#mu-clip").hidden = true; $("#mu-url").value = r.url;
   renderMusic(await api.musicState()); react("fait", 1400); say(r.name + " playlist saved. Play it from my bar.");
   return r;
@@ -1599,7 +1599,7 @@ function palItems(q) {
     if (!name || out.some((o) => o.k === k)) return;
     add("Settings", name, "set", () => { setSetting(k, !SET[k]); }, SET[k] ? "On" : "Off"); out[out.length - 1].k = k;
   });
-  if (!WEB) add("Vulqen", AWAKE ? "Hide Vulqen" : "Show Vulqen", "sleep", () => (AWAKE ? api.sleep() : api.wake()));
+  if (!WEB) add("Orbomi", AWAKE ? "Hide Orbomi" : "Show Orbomi", "sleep", () => (AWAKE ? api.sleep() : api.wake()));
   if (!ql || mAdd || mNum) return out.filter((o, i) => !mAdd || i === 0).slice(0, mAdd ? 1 : 14);
   const words = ql.split(/\s+/);
   return out.filter((o) => { const h = (o.g + " " + o.t).toLowerCase(); return words.every((w) => h.includes(w)); }).slice(0, 14);
@@ -1768,13 +1768,13 @@ function mlForm(id) { $$(".ml-form").forEach((f) => { f.hidden = f.id !== id || 
 async function mailConnectFlow(k, b) {
   if (!MAIL) MAIL = await api.mailView().catch(() => null);
   if (k === "microsoft" && MAIL && MAIL.microsoft === false) {
-    // no Microsoft sign-in in this build: Vulqen reads the Outlook app and Outlook on the web instead
+    // no Microsoft sign-in in this build: Orbomi reads the Outlook app and Outlook on the web instead
     if (b) b.disabled = true;
     const r = await api.mailConnect("outlook").catch(() => null);
     if (b) b.disabled = false;
     if (!r || r.error) { mlNote((r && r.error) || "Couldn't connect.", true); return false; }
     renderMail(r); react("fait", 1500);
-    mlNote("Outlook is on. Keep the Outlook app open on Mail, or outlook.com in Chrome or Edge with the Vulqen extension: I tell you when a mail arrives. For your Outlook calendar, add it with Calendar link.");
+    mlNote("Outlook is on. Keep the Outlook app open on Mail, or outlook.com in Chrome or Edge with the Orbomi extension: I tell you when a mail arrives. For your Outlook calendar, add it with Calendar link.");
     say("Outlook is on. I'll tell you when a mail arrives.");
     return true;
   }
@@ -1794,7 +1794,7 @@ if (!WEB) {
     mailConnectFlow(k, b);
   }));
   $$("[data-ml-cancel]").forEach((b) => b.addEventListener("click", () => mlForm(null)));
-  $("#ml-imap input[name=email]").addEventListener("input", (e) => { const d = String(e.target.value).split("@")[1] || ""; $("#ml-imap-help").textContent = ML_HELP[d.toLowerCase()] || "Your mail provider gives an app password for apps like Vulqen. It is not always your usual password."; });
+  $("#ml-imap input[name=email]").addEventListener("input", (e) => { const d = String(e.target.value).split("@")[1] || ""; $("#ml-imap-help").textContent = ML_HELP[d.toLowerCase()] || "Your mail provider gives an app password for apps like Orbomi. It is not always your usual password."; });
   for (const [id, kind] of [["ml-imap", "imap"], ["ml-ics", "ics"]]) $("#" + id).addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.target, btn = $("button[type=submit]", f), d = Object.fromEntries(new FormData(f).entries());
@@ -1814,7 +1814,7 @@ function paintRemind() { $$("#seg-remind [data-v]").forEach((b) => b.setAttribut
 
 /* ======================= 0.8.5: sharpen, don't add ======================= */
 /* ---------- Settings: a few controls in sight, the rest behind Advanced (open or closed is remembered) ---------- */
-const ADV_KEY = "vulqen.settings.advanced";
+const ADV_KEY = "orbomi.settings.advanced";
 let advOpen = false;
 try { advOpen = localStorage.getItem(ADV_KEY) === "1"; } catch (_) {}
 function setAdv(open) {
@@ -1911,7 +1911,7 @@ function wItems() {
   if (d.outlook) L.push({ id: "outlook", logo: "outlook", name: "Outlook", sub: "A bubble when a mail arrives, after a focus", on: () => !!(MAIL && MAIL.accounts.some((a) => a.kind === "outlook" || a.kind === "microsoft")), run: (b) => mailConnectFlow("microsoft", b) });
   if (d.chrome || d.edge) {
     const brs = [d.chrome && "Chrome", d.edge && "Edge"].filter(Boolean);
-    L.push({ id: "ext", logo: d.chrome ? "chrome" : "edge", name: brs.join(" and "), sub: "The Vulqen extension blocks distracting sites in the tab", on: () => !!AG.ext, run: () => { const box = $("#w-ext-setup"); if (box) { box.hidden = !box.hidden; renderWItems(); } } });
+    L.push({ id: "ext", logo: d.chrome ? "chrome" : "edge", name: brs.join(" and "), sub: "The Orbomi extension blocks distracting sites in the tab", on: () => !!AG.ext, run: () => { const box = $("#w-ext-setup"); if (box) { box.hidden = !box.hidden; renderWItems(); } } });
   }
   return L;
 }

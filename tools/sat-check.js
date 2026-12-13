@@ -6,8 +6,8 @@ const R=path.join(__dirname,"..","renderer");
 const ctx=new Proxy({},{get:(t,k)=>k==="measureText"?()=>({width:0}):(k==="createRadialGradient"||k==="createLinearGradient")?()=>({addColorStop(){}}):()=>{} ,set:()=>true});
 global.window=global;global.document={createElement:()=>({width:0,height:0,getContext:()=>ctx})};
 global.THREE=require(path.join(R,"three.min.js"));
-const SRC=fs.readFileSync(path.join(R,"vulqen.js"),"utf8");eval(SRC);
-const T=THREE,v=new window.VulqenKit.Vulqen();
+const SRC=fs.readFileSync(path.join(R,"orbomi.js"),"utf8");eval(SRC);
+const T=THREE,v=new window.OrbomiKit.Orbomi();
 const kinds=["claude","codex","chatgpt"],sts=["run","wait","run","err","run","wait","run","run"].slice(0,+process.env.N||8);   /* N=4 or 6: fewer planets */
 v.setAgents(sts.map((s,i)=>({id:"a"+i,kind:kinds[i%3],name:"x",state:s})));
 const cam=new T.PerspectiveCamera(27,1,.1,50);cam.position.set(0,.1,7.4);cam.lookAt(0,-.1,0);cam.updateMatrixWorld(true);

@@ -1,4 +1,4 @@
-/* Vulqen app. Palette taken from Vulqen herself: ink eyes, lavender shell, white core, gold sparks.
+/* Orbomi app. Palette taken from Orbomi herself: ink eyes, lavender shell, white core, gold sparks.
    The window is lit like her environment map: bright above, indigo below, two soft studio panels. */
 :root{--ink-rgb:38,43,74;--hi-rgb:255,255,255;--card:#fff;--solid:#262B4A;--on-solid:#fff;--on-solid-rgb:255,255,255;--hi-line:#fff;
   --ink:#262B4A;--ink-2:#565D84;--ink-3:#8A90B2;
@@ -135,7 +135,7 @@ kbd{font-family:var(--f-num);font-size:11px;padding:1px 5px;border-radius:5px;ba
 .prog i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--focus),var(--peri));transform-origin:0 50%;transform:scaleX(0);transition:transform .9s linear}
 .prog.pause i{background:linear-gradient(90deg,var(--done),#8CC7B0)}
 
-/* ---------- Home: this week as seven glass tubes filled with Vulqen's lavender ---------- */
+/* ---------- Home: this week as seven glass tubes filled with Orbomi's lavender ---------- */
 .tubes{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;align-items:end;height:212px;padding-top:26px}
 .tube{position:relative;display:flex;flex-direction:column;align-items:center;gap:9px;height:100%}
 .tube .glass{position:relative;flex:1;width:38px;border-radius:19px;background:linear-gradient(90deg,rgba(var(--hi-rgb),.55),rgba(var(--hi-rgb),.25) 40%,rgba(var(--hi-rgb),.6));border:1px solid rgba(var(--hi-rgb),.95);box-shadow:inset 0 0 0 1px rgba(38,43,74,.05),inset 0 -6px 12px -8px rgba(38,43,74,.25);overflow:hidden}
@@ -222,11 +222,11 @@ kbd{font-family:var(--f-num);font-size:11px;padding:1px 5px;border-radius:5px;ba
 .d-task{position:absolute;left:0;right:0;bottom:0;height:48px;display:flex;justify-content:center;align-items:center;gap:9px;background:rgba(243,244,250,.94);border-top:1px solid rgba(var(--hi-rgb),.7)}
 .d-task i{width:28px;height:28px;border-radius:7px;background:linear-gradient(160deg,#C9CEE4,#A9AFCB)}
 .d-task i.on{background:linear-gradient(160deg,#8E9AD8,#5F6BB3);box-shadow:0 7px 0 -5px #5F6BB3}
-.d-vulqen{position:absolute;right:14px;bottom:52px;width:96px;height:96px;outline:1.5px dashed rgba(var(--ink-rgb),.35);outline-offset:2px;border-radius:6px;transition:outline-color .2s}
-.d-vulqen:hover,.d-vulqen.drag{outline-color:rgba(var(--ink-rgb),.7)}
+.d-orbomi{position:absolute;right:14px;bottom:52px;width:96px;height:96px;outline:1.5px dashed rgba(var(--ink-rgb),.35);outline-offset:2px;border-radius:6px;transition:outline-color .2s}
+.d-orbomi:hover,.d-orbomi.drag{outline-color:rgba(var(--ink-rgb),.7)}
 #dv{display:block;width:100%;height:100%;cursor:nwse-resize}
 .d-grip{position:absolute;left:-11px;top:-11px;width:20px;height:20px;padding:0;border-radius:50%;background:#fff;border:2.5px solid var(--ink);box-shadow:0 3px 8px rgba(38,43,74,.4);cursor:nwse-resize;transition:transform .3s var(--spring)}
-.d-grip:hover,.d-vulqen.drag .d-grip{transform:scale(1.25)}
+.d-grip:hover,.d-orbomi.drag .d-grip{transform:scale(1.25)}
 .d-size{position:absolute;right:0;top:-26px;font-family:var(--f-num);font-weight:600;font-size:13px;color:var(--on-solid);background:var(--solid);padding:2px 8px;border-radius:7px;white-space:nowrap}
 .d-note{position:absolute;margin:0;display:flex;align-items:flex-end;gap:2px;font-family:var(--f-hand);font-size:19px;color:#fff;text-shadow:0 1px 6px rgba(38,43,74,.35);pointer-events:none;transition:right .3s var(--out),bottom .3s var(--out)}
 .d-note svg{width:52px;height:26px;margin-bottom:-12px}
@@ -676,7 +676,7 @@ html.dark ::selection{background:rgba(160,154,255,.35)}
 html.dark .main::-webkit-scrollbar-thumb{background:rgba(205,212,250,.16);background-clip:padding-box}
 html.theme-fade,html.theme-fade *{transition:background-color .5s ease,color .4s ease,border-color .4s ease!important}
 
-/* ---------- V4: pages slide in; Vulqen looks at the tab ---------- */
+/* ---------- V4: pages slide in; Orbomi looks at the tab ---------- */
 .view.on{animation:viewIn .28s var(--out) both}
 .main[data-dir="up"] .view.on{animation-name:viewInUp}
 @keyframes viewIn{from{opacity:0;transform:translateY(14px)}}

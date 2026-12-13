@@ -1,10 +1,10 @@
-// vulqen-watch.exe: tells Vulqen when a chat assistant's desktop app (ChatGPT, Claude, Grok, DeepSeek) starts and
+// orbomi-watch.exe: tells Orbomi when a chat assistant's desktop app (ChatGPT, Claude, Grok, DeepSeek) starts and
 // finishes an answer. It reads, through Windows UI Automation, only two things of each app window: the chat's title
 // (the page's document name) and whether a "Stop" button is shown (the app is writing an answer). Nothing you write
 // and nothing the assistant answers is read. Output: one JSON line per change on stdout. Input (stdin):
-// "focus <hwnd>" brings that window to the front; the end of stdin (Vulqen closed) ends this program.
-// "vulqen-watch.exe outlook <ms>" (0.8.4) reads instead the new Outlook for Windows: each account's unread count in its
-// Inbox, and the sender and subject of the messages listed, so Vulqen can tell you when a mail arrives. Nothing else.
+// "focus <hwnd>" brings that window to the front; the end of stdin (Orbomi closed) ends this program.
+// "orbomi-watch.exe outlook <ms>" (0.8.4) reads instead the new Outlook for Windows: each account's unread count in its
+// Inbox, and the sender and subject of the messages listed, so Orbomi can tell you when a mail arrives. Nothing else.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -14,7 +14,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Automation;
 
-static class VulqenWatch {
+static class OrbomiWatch {
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr p);
   delegate bool EnumProc(IntPtr h, IntPtr p);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
@@ -35,7 +35,7 @@ static class VulqenWatch {
   static readonly Regex COUNT = new Regex(@"\((\d[\d\s  .,]*)");
   static readonly Regex EMAIL = new Regex(@"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$");
   static readonly object outLock = new object();
-  static readonly string TEST_PROC = (Environment.GetEnvironmentVariable("VULQEN_WATCH_TEST") ?? "").ToLowerInvariant().Trim() == "" ? null : Environment.GetEnvironmentVariable("VULQEN_WATCH_TEST").ToLowerInvariant().Trim();
+  static readonly string TEST_PROC = (Environment.GetEnvironmentVariable("ORBOMI_WATCH_TEST") ?? "").ToLowerInvariant().Trim() == "" ? null : Environment.GetEnvironmentVariable("ORBOMI_WATCH_TEST").ToLowerInvariant().Trim();
 
   class Win { public string app, title = ""; public bool busy, codex, sent; }
   static readonly Dictionary<long, Win> wins = new Dictionary<long, Win>();
@@ -47,7 +47,7 @@ static class VulqenWatch {
     if (p == "claude") return "claudeai";
     if (p.StartsWith("grok")) return "grok";
     if (p.StartsWith("deepseek")) return "deepseek";
-    if (TEST_PROC != null && p == TEST_PROC) return "chatgpt";     // tests only (VULQEN_WATCH_TEST)
+    if (TEST_PROC != null && p == TEST_PROC) return "chatgpt";     // tests only (ORBOMI_WATCH_TEST)
     return null;
   }
 

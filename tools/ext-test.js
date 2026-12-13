@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// End-to-end test of the Vulqen browser extension (extension/) against a mock Vulqen app.
+// End-to-end test of the Orbomi browser extension (extension/) against a mock Orbomi app.
 //
 //   node tools/ext-test.js            Chromium from Playwright (Chrome for Testing)
 //   node tools/ext-test.js --edge     Microsoft Edge (installed), same suite
@@ -7,7 +7,7 @@
 //
 // Playwright is loaded from NODE_PATH, the local node_modules, or the Omniroute folder.
 // The extension is copied to a temp folder with config.js ports = [47839], so it never
-// talks to a real Vulqen app (4782x).
+// talks to a real Orbomi app (4782x).
 'use strict';
 
 const fs = require('fs');
@@ -67,12 +67,12 @@ async function launch(chromium, profile, opts) {
   throw lastErr;
 }
 
-/* ---------------- mock Vulqen app ---------------- */
+/* ---------------- mock Orbomi app ---------------- */
 
 const mock = {
   state: {
     v: 1,
-    app: 'Vulqen',
+    app: 'Orbomi',
     version: '0.7.0-test',
     focus: { mode: 'repos', end: 0, dur: 0 },
     block: true,
@@ -249,7 +249,7 @@ async function main() {
   const { chromium } = loadPlaywright();
 
   // Extension copy with the test port only.
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vulqen-ext-test-'));
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'orbomi-ext-test-'));
   const extDir = path.join(tmp, 'ext');
   fs.cpSync(EXT_SRC, extDir, { recursive: true });
   fs.writeFileSync(path.join(extDir, 'config.js'), `export const PORTS = [${PORT}];\n`);
@@ -411,9 +411,9 @@ async function main() {
     const pop = await context.newPage();
     await pop.setViewportSize({ width: 360, height: 420 });
     await pop.goto(`chrome-extension://${extId}/popup.html`);
-    await waitFor(async () => (await pop.textContent('#statusText')) === 'Connected to Vulqen', 5000);
+    await waitFor(async () => (await pop.textContent('#statusText')) === 'Connected to Orbomi', 5000);
     const popText = (await pop.textContent('body')).replace(/\s+/g, ' ');
-    check('popup: connected, time left, sites, quiet', /Connected to Vulqen/.test(popText) && /2\d min left/.test(popText) && /2 sites/.test(popText) && /On: 2 sites muted/.test(popText), popText.trim().slice(0, 160));
+    check('popup: connected, time left, sites, quiet', /Connected to Orbomi/.test(popText) && /2\d min left/.test(popText) && /2 sites/.test(popText) && /On: 2 sites muted/.test(popText), popText.trim().slice(0, 160));
     if (SHOTS) await pop.screenshot({ path: path.join(SHOTS, 'popup.png') });
 
     // 9. "Open anyway" after 10 s
@@ -474,8 +474,8 @@ async function main() {
     const q6 = await notif('https://web.whatsapp.com/');
     check('app unreachable: quiet cleared', q6 !== 'block', q6);
     await pop.reload();
-    await waitFor(async () => (await pop.textContent('#statusText')) === "Vulqen isn't running on this PC", 8000);
-    check('popup: "Vulqen isn\'t running on this PC"', (await pop.textContent('#statusText')) === "Vulqen isn't running on this PC");
+    await waitFor(async () => (await pop.textContent('#statusText')) === "Orbomi isn't running on this PC", 8000);
+    check('popup: "Orbomi isn\'t running on this PC"', (await pop.textContent('#statusText')) === "Orbomi isn't running on this PC");
     if (SHOTS) await pop.screenshot({ path: path.join(SHOTS, 'popup-off.png') });
 
     // 14. App comes back: reconnects and says hello again
@@ -561,7 +561,7 @@ async function main() {
       await pS.close();
     }
 
-    // 16. Vulqen can't take it right now: the answer waits in the extension, then arrives
+    // 16. Orbomi can't take it right now: the answer waits in the extension, then arrives
     mock.log.length = 0;
     mock.chatFail = true;
     await pE.evaluate(async () => { ask('Kept for later?'); startAnswer(); stream('Yes, '); await new Promise((r) => setTimeout(r, 300)); stream('kept.'); endAnswer(); });
@@ -569,7 +569,7 @@ async function main() {
     mock.chatFail = false;
     mock.log.length = 0;
     const late = await waitFor(() => chats().find((x) => x.q === 'Kept for later?' && x.state === 'done'), 20000, 300);
-    check('ChatGPT: an answer Vulqen missed is sent again later', !!late && !late.a, JSON.stringify(late || {}).slice(0, 160));
+    check('ChatGPT: an answer Orbomi missed is sent again later', !!late && !late.a, JSON.stringify(late || {}).slice(0, 160));
     if (SHOTS) await pE.screenshot({ path: path.join(SHOTS, 'chatgpt-mock.png') });
     await pE.close(); await pF.close();
 

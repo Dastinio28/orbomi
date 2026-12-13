@@ -81,7 +81,7 @@ function render() {
       el.lead.replaceChildren(el.site, document.createTextNode(' is paused until your focus ends.'));
       el.note.textContent = `Open anyway gives you ${ALLOW_MIN} minutes on this site.`;
     } else if (mode === 'off') {
-      el.title.textContent = "Vulqen isn't running";
+      el.title.textContent = "Orbomi isn't running";
       el.lead.textContent = 'Nothing is blocked right now.';
       el.note.textContent = '';
     } else if (mode === 'done') {
@@ -181,7 +181,7 @@ el.back.addEventListener('click', () => {
 });
 
 /* ---------- start ---------- */
-// Tell Vulqen once per page load (a reload does not count again).
+// Tell Orbomi once per page load (a reload does not count again).
 const nav = performance.getEntriesByType('navigation')[0];
 if (key && !(nav && nav.type === 'reload')) {
   chrome.runtime.sendMessage({ type: 'blocked', key, url: original }).catch(() => {});

@@ -1,4 +1,4 @@
-/* One legend everywhere: the same four words, colours and marks for an AI agent's state on Vulqen's ring,
+/* One legend everywhere: the same four words, colours and marks for an AI agent's state on Orbomi's ring,
    on her Agents card, in the app, in her bubbles, in Windows notifications and on the tray badge.
    Working (indigo, turning), Needs you (amber, !), Done (green, check), Failed (red, cross). */
 (function () {

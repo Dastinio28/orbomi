@@ -1,6 +1,6 @@
 (function () {
 "use strict";
-const api = window.vulqen, $ = (s) => document.querySelector(s);
+const api = window.orbomi, $ = (s) => document.querySelector(s);
 let info = null, wait = 10, timer = null, done = false;
 const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 function render() {

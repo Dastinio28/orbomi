@@ -1,10 +1,10 @@
 // The new Outlook app reader, end to end on a test window: node tools/outlook-test.js
-process.env.VULQEN_WATCH_TEST = "electron";
+process.env.ORBOMI_WATCH_TEST = "electron";
 const path = require("path"), fs = require("fs"), os = require("os");
 const { createMail } = require("../mail.js");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vq-olk-"));
 const got = [], views = [];
-const m = createMail({ dir, oauth: {}, enc: (x) => x, dec: (x) => x, log: (s) => console.log("LOG", s), openUrl: () => {}, watchExe: path.join(__dirname, "..", "hook", "vulqen-watch.exe"), olkEvery: 1500,
+const m = createMail({ dir, oauth: {}, enc: (x) => x, dec: (x) => x, log: (s) => console.log("LOG", s), openUrl: () => {}, watchExe: path.join(__dirname, "..", "hook", "orbomi-watch.exe"), olkEvery: 1500,
   onChange: (v) => views.push(v), onNew: (l) => { got.push(...l); console.log("NEW", JSON.stringify(l)); } });
 m.start(); m.connectOutlook();
 const { spawn } = require("child_process");

@@ -1,6 +1,6 @@
-// Mail and calendars in Vulqen: Gmail and Google Calendar, Outlook (Microsoft 365, Outlook.com) mail and calendar,
+// Mail and calendars in Orbomi: Gmail and Google Calendar, Outlook (Microsoft 365, Outlook.com) mail and calendar,
 // any other mailbox by IMAP (app password), and any calendar by its private iCal link (.ics).
-// Read only: Vulqen lists unread mail (sender, subject, first words) and the coming events, says when a new mail
+// Read only: Orbomi lists unread mail (sender, subject, first words) and the coming events, says when a new mail
 // arrives and reminds before an event. Nothing is sent, moved, deleted or marked as read. Sign-ins and passwords
 // are kept encrypted on this PC (Electron safeStorage, through the enc/dec functions given by main.js).
 "use strict";
@@ -34,7 +34,7 @@ function request(url, opts = {}) {
   return new Promise((resolve, reject) => {
     const u = new URL(url), body = opts.body == null ? null : typeof opts.body === "string" ? opts.body : JSON.stringify(opts.body);
     const req = https.request({ method: opts.method || (body ? "POST" : "GET"), hostname: u.hostname, path: u.pathname + u.search, port: u.port || 443,
-      headers: Object.assign({ "User-Agent": "Vulqen", Accept: "application/json" }, body ? { "Content-Length": Buffer.byteLength(body) } : {}, opts.headers || {}), timeout: 20000 }, (res) => {
+      headers: Object.assign({ "User-Agent": "Orbomi", Accept: "application/json" }, body ? { "Content-Length": Buffer.byteLength(body) } : {}, opts.headers || {}), timeout: 20000 }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && (opts.hops || 0) < 4) {
         res.resume(); return resolve(request(new URL(res.headers.location, url).href, Object.assign({}, opts, { hops: (opts.hops || 0) + 1 })));
       }
@@ -60,7 +60,7 @@ function oauthFlow(o) {
   return new Promise((resolve, reject) => {
     const verifier = b64url(crypto.randomBytes(48)), challenge = b64url(crypto.createHash("sha256").update(verifier).digest()), state = b64url(crypto.randomBytes(16));
     let done = false;
-    const page = (title, text) => '<!doctype html><meta charset="utf-8"><title>Vulqen</title><body style="font:16px system-ui;background:#F4F3FB;color:#262B4A;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center;max-width:420px"><h1 style="font-size:24px">' + title + "</h1><p>" + text + "</p></div>";
+    const page = (title, text) => '<!doctype html><meta charset="utf-8"><title>Orbomi</title><body style="font:16px system-ui;background:#F4F3FB;color:#262B4A;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center;max-width:420px"><h1 style="font-size:24px">' + title + "</h1><p>" + text + "</p></div>";
     const srv = http.createServer(async (req, res) => {
       const u = new URL(req.url, "http://127.0.0.1");
       if (u.pathname !== "/cb") { res.writeHead(404); return res.end(); }
@@ -69,7 +69,7 @@ function oauthFlow(o) {
         res.end(page("Not connected", "The sign-in was cancelled. You can close this tab."));
         finish(new UserError(u.searchParams.get("error") === "access_denied" ? "Sign-in cancelled." : "The sign-in didn't finish.")); return;
       }
-      res.end(page("Connected to Vulqen", o.name + " is connected. You can close this tab and go back to Vulqen."));
+      res.end(page("Connected to Orbomi", o.name + " is connected. You can close this tab and go back to Orbomi."));
       try {
         const r = await request(o.tokenUrl, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: form({ grant_type: "authorization_code", code: u.searchParams.get("code"), redirect_uri: redirect, client_id: o.clientId, client_secret: o.clientSecret, code_verifier: verifier, scope: o.tokenScope }) });
@@ -337,7 +337,7 @@ function createMail(opts) {
     changed();
   }
   /* ---------- Outlook without signing in (0.8.4) ----------
-     The new Outlook app (read by vulqen-watch.exe outlook) and Outlook on the web (the Vulqen extension) report each
+     The new Outlook app (read by orbomi-watch.exe outlook) and Outlook on the web (the Orbomi extension) report each
      account's unread count in its Inbox and the mails listed on screen. A count that goes up is new mail. */
   const liveSt = new Map();                  // email -> { unread, mails, seen, when, base, via: { app, web }, origin, t }
   const LIVE_STRIP = /^\s*((unread|non lu|no le[ií]do|ungelesen|non letto|n[ãa]o lid[oa]|ongelezen|réduit|collapsed|a répondu|replied|comporte des pièces jointes|has attachments|épinglé|pinned|flagged)\s+)+/i;
@@ -415,7 +415,7 @@ function createMail(opts) {
         via: via.length ? "Through " + via.join(" and ") : "Open Outlook on Mail to update", err: "", t: L.t });
     }
     if (!out.length) out.push({ id: "live:", kind: "outlook", brand: "outlook", email: "", name: "Outlook", mail: true, cal: false, unread: 0, live: true, waiting: true,
-      via: "Waiting for Outlook: open the Outlook app on Mail, or outlook.com in Chrome or Edge with the Vulqen extension.", err: "", t: 0 });
+      via: "Waiting for Outlook: open the Outlook app on Mail, or outlook.com in Chrome or Edge with the Orbomi extension.", err: "", t: 0 });
     return out;
   }
 

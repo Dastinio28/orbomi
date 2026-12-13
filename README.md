@@ -1,8 +1,8 @@
-# Vulqen
+# Orbomi
 
-A focus companion for the Windows desktop. Vulqen is an animated 3D mascot that runs focus sessions, silences distractions, and gathers in one place the things that usually pull you out of deep work: your tasks, your inboxes, your calendar, and the status of your AI coding agents and chat assistants.
+A focus companion for the Windows desktop. Orbomi is an animated 3D mascot that runs focus sessions, silences distractions, and gathers in one place the things that usually pull you out of deep work: your tasks, your inboxes, your calendar, and the status of your AI coding agents and chat assistants.
 
-<p align="center"><img src="docs/screenshots/mascot-states.png" alt="Vulqen mascot: idle, focusing, task done, timer" width="760"></p>
+<p align="center"><img src="docs/screenshots/mascot-states.png" alt="Orbomi mascot: idle, focusing, task done, timer" width="760"></p>
 
 ![Agents board: Claude Code, Codex and chat assistants by status](docs/screenshots/hub-agents.png)
 
@@ -12,24 +12,24 @@ A focus companion for the Windows desktop. Vulqen is an animated 3D mascot that 
 
 _Screenshots captured by the app's own self-test (`npm run selftest`) with demo data._
 
-## Get Vulqen
+## Get Orbomi
 
-- **Windows 10 and 11**: [download Vulqen-Setup.exe](https://github.com/Dastinio28/vulqen/releases/latest/download/Vulqen-Setup.exe)
-- **Phone or any browser**: [vulqen.web.app](https://vulqen.web.app)
+- **Windows 10 and 11**: [download Orbomi-Setup.exe](https://github.com/Dastinio28/orbomi/releases/latest/download/Orbomi-Setup.exe)
+- **Phone or any browser**: [orbomi.web.app](https://orbomi.web.app)
 
 Windows may show a SmartScreen warning because the build is not code-signed yet. Choose **More info**, then **Run anyway**.
 
 ## The problem
 
-Working with AI agents creates a new kind of context switching: you start a long Claude Code or Codex task, switch to something else, and keep checking back to see whether it finished or is waiting for a permission. Add mail, calendar and chat apps, and focus breaks every few minutes. Vulqen watches those sources for you and only interrupts when something needs you.
+Working with AI agents creates a new kind of context switching: you start a long Claude Code or Codex task, switch to something else, and keep checking back to see whether it finished or is waiting for a permission. Add mail, calendar and chat apps, and focus breaks every few minutes. Orbomi watches those sources for you and only interrupts when something needs you.
 
 ## Key features
 
 **AI agent and assistant awareness**
-- **Claude Code integration**: Vulqen installs hooks (UserPromptSubmit, PostToolUse, PermissionRequest, Notification, Stop, SessionEnd) that report to a local, token-protected HTTP server (`agents.js`, 127.0.0.1 only).
-- **Answer permission prompts from the desktop**: a PermissionRequest is long-polled; the user can allow or deny from Vulqen, with a 45-second fallback to the terminal.
+- **Claude Code integration**: Orbomi installs hooks (UserPromptSubmit, PostToolUse, PermissionRequest, Notification, Stop, SessionEnd) that report to a local, token-protected HTTP server (`agents.js`, 127.0.0.1 only).
+- **Answer permission prompts from the desktop**: a PermissionRequest is long-polled; the user can allow or deny from Orbomi, with a 45-second fallback to the terminal.
 - **Codex** sessions are read from `~/.codex` without installing anything.
-- **Desktop chat apps**: a C# UI Automation watcher (`hook/vulqen-watch.cs`) detects, for ChatGPT, Claude, Grok and DeepSeek desktop apps, only the conversation title and whether an answer is being generated. It never reads message content.
+- **Desktop chat apps**: a C# UI Automation watcher (`hook/orbomi-watch.cs`) detects, for ChatGPT, Claude, Grok and DeepSeek desktop apps, only the conversation title and whether an answer is being generated. It never reads message content.
 - **Browser chat sites** are covered by the companion extension (`extension/`).
 - Privacy by design: only titles, states and timestamps are kept, and they are dropped after an hour.
 
@@ -47,7 +47,7 @@ Working with AI agents creates a new kind of context switching: you start a long
 - Credentials are encrypted at rest with Electron `safeStorage`.
 
 **Sync and teams**
-- Phone sync through a single Firestore document whose ID is shared by QR code (`renderer/sync-core.js`), with a PWA companion at vulqen.web.app.
+- Phone sync through a single Firestore document whose ID is shared by QR code (`renderer/sync-core.js`), with a PWA companion at orbomi.web.app.
 - Anonymous team counters, with admin writes protected by a hash chain enforced in `firestore.rules`.
 
 ## Architecture
@@ -63,7 +63,7 @@ Electron main process (main.js, IPC bridge in preload.js)
  └── electron-updater (GitHub Releases)
 Renderer (renderer/)  hub UI, three.js mascot, splash
 Native helpers (hook/) C# executables built with the .NET Framework compiler:
-                       vulqen-hook (agent events, offline queue) and vulqen-watch (UI Automation)
+                       orbomi-hook (agent events, offline queue) and orbomi-watch (UI Automation)
 Browser extension (extension/)  site blocking, chat-site status, localhost bridge
 Web companion (web/)  PWA on Firebase Hosting, Firestore REST sync
 ```
@@ -109,7 +109,7 @@ Version 0.8.4, released for Windows with auto-update. Known gaps: builds are not
 
 Window titles are read on the PC to spot distracting sites and never leave it. Phone sync stays off until you turn it on, and then shares only tasks, focus length, the focus timer and focus totals.
 
-_Vulqen was called Veyra until version 0.6. Old links and installs keep working and update on their own._
+_Orbomi was called Vulqen until version 0.8.8, and Veyra before 0.6. Old links, installs, data and the browser extension keep working and update on their own._
 
 ## License
 
@@ -117,4 +117,4 @@ No license has been granted: all rights reserved. The source is published for re
 
 ## Contributing
 
-Vulqen is developed by Dastan and Elyas, each with an AI coding agent. Start with [AGENTS.md](AGENTS.md) and [docs/COLLAB.md](docs/COLLAB.md).
+Orbomi is developed by Dastan and Elyas, each with an AI coding agent. Start with [AGENTS.md](AGENTS.md) and [docs/COLLAB.md](docs/COLLAB.md).

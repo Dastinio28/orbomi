@@ -1,4 +1,4 @@
-// A page shaped like Outlook's mail view (folder tree + message list), read by vulqen-watch.exe outlook in tests
+// A page shaped like Outlook's mail view (folder tree + message list), read by orbomi-watch.exe outlook in tests
 const { app, BrowserWindow } = require("electron");
 const row = (id, unread, name, addr, subject) => `<div role="option" id="${id}" aria-label="${unread ? "Unread " : ""}${name} ${subject} 21:40 Preview text"><div><span title="${addr}">${name}</span><button title="${unread ? "Mark as read" : "Mark as unread"}"></button></div><div><span>${subject}</span><span title="Sat 06/12/2026 21:40">21:40</span></div><div><span>Preview text</span></div></div>`;
 process.on("unhandledRejection", (e) => { console.log("REJ", e && e.message); });

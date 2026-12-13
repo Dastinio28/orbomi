@@ -1,6 +1,6 @@
-/* Brand logos for the services Vulqen works with (agents, connected apps, quiet apps, music).
+/* Brand logos for the services Orbomi works with (agents, connected apps, quiet apps, music).
    The logos belong to their owners and only name the service. Drawings: Simple Icons (CC0 1.0; Outlook from Simple Icons 9), and Lobe Icons (MIT)
-   for Claude, OpenAI, Codex, DeepSeek and Grok. Vulqen's own logo is not here and never changes. */
+   for Claude, OpenAI, Codex, DeepSeek and Grok. Orbomi's own logo is not here and never changes. */
 (function (root) {
   "use strict";
   const B = {

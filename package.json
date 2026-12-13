@@ -1,14 +1,14 @@
 {
-  "name": "vulqen",
-  "productName": "Vulqen",
-  "version": "0.8.8",
-  "description": "Vulqen, your focus companion on the desktop",
+  "name": "orbomi",
+  "productName": "Orbomi",
+  "version": "0.9.0",
+  "description": "Orbomi, your focus companion on the desktop",
   "main": "main.js",
-  "author": "Vulqen",
+  "author": "Orbomi",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "selftest": "set VULQEN_SELFTEST=1&& electron .",
+    "selftest": "set ORBOMI_SELFTEST=1&& electron .",
     "dist": "electron-builder --win portable --x64",
     "web": "node tools/build-web.js",
     "deploy:web": "node tools/build-web.js && firebase deploy --only hosting --project veyra-companion",
@@ -21,7 +21,7 @@
   },
   "build": {
     "appId": "app.veyra.beta",
-    "productName": "Vulqen",
+    "productName": "Orbomi",
     "files": [
       "main.js",
       "preload.js",
@@ -70,14 +70,14 @@
       "icon": "build/icon.ico"
     },
     "portable": {
-      "artifactName": "Vulqen-beta.exe"
+      "artifactName": "Orbomi-beta.exe"
     },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "artifactName": "Vulqen-Setup.exe",
-      "shortcutName": "Vulqen",
-      "uninstallDisplayName": "Vulqen",
+      "artifactName": "Orbomi-Setup.exe",
+      "shortcutName": "Orbomi",
+      "uninstallDisplayName": "Orbomi",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "runAfterFinish": true,
@@ -90,7 +90,7 @@
       {
         "provider": "github",
         "owner": "Dastinio28",
-        "repo": "vulqen",
+        "repo": "orbomi",
         "releaseType": "release"
       }
     ],
@@ -109,16 +109,16 @@
         "from": "hook",
         "to": "hook",
         "filter": [
-          "vulqen-hook.exe",
-          "vulqen-watch.exe"
+          "orbomi-hook.exe",
+          "orbomi-watch.exe"
         ]
       }
     ],
     "msi": {
       "oneClick": true,
       "perMachine": true,
-      "artifactName": "Vulqen-Team.msi",
-      "shortcutName": "Vulqen",
+      "artifactName": "Orbomi-Team.msi",
+      "shortcutName": "Orbomi",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "runAfterFinish": false

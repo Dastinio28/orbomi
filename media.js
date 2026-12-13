@@ -1,8 +1,8 @@
 "use strict";
-/* Music: the user links a playlist from their own music service and plays or pauses it from Vulqen's bar, whenever
-   they like. Vulqen never starts it on its own. Play opens the playlist (the desktop app when it is installed) or
+/* Music: the user links a playlist from their own music service and plays or pauses it from Orbomi's bar, whenever
+   they like. Orbomi never starts it on its own. Play opens the playlist (the desktop app when it is installed) or
    resumes it; pause goes through Windows media controls (the same ones as the keyboard's play/pause keys).
-   Vulqen plays no sound of its own, and a music app or site is never counted as a distraction. */
+   Orbomi plays no sound of its own, and a music app or site is never counted as a distraction. */
 const { execFile } = require("child_process");
 
 const BROWSERS = "chrome|msedge|edge|firefox|brave|opera|vivaldi|arc";

@@ -209,7 +209,7 @@ async function sectionShape() {
     assert.deepEqual(await I.test('github', { token: 'x', repos: 'not a repo/' }), { ok: false, error: '"not" isn\'t a repository like owner/repo.' });
     assert.deepEqual(await I.test('notion', { token: 'x', database: 'https://www.notion.so/Tasks' }), { ok: false, error: "That doesn't look like a Notion database link or ID." });
     assert.deepEqual(await I.test('jira', { site: 'acme', email: 'nope', token: 'x' }), { ok: false, error: 'Enter the email of your Atlassian account.' });
-    assert.deepEqual(await I.test('nope', {}), { ok: false, error: 'Vulqen doesn\'t know the "nope" integration.' });
+    assert.deepEqual(await I.test('nope', {}), { ok: false, error: 'Orbomi doesn\'t know the "nope" integration.' });
     await rejects(I.fetchTasks('linear', null), 'Fill in "Personal API key" for Linear.');
     assert.equal(m.calls.length, 0);
   });
@@ -279,8 +279,8 @@ async function sectionLive() {
   });
 
   await live('test() with a missing repo reports it', async () => {
-    const r = await I.test('github', { token, repos: 'octocat/this-repo-does-not-exist-vulqen-test' });
-    assert.deepEqual(r, { ok: false, error: "GitHub can't find octocat/this-repo-does-not-exist-vulqen-test, or the token can't see it." });
+    const r = await I.test('github', { token, repos: 'octocat/this-repo-does-not-exist-orbomi-test' });
+    assert.deepEqual(r, { ok: false, error: "GitHub can't find octocat/this-repo-does-not-exist-orbomi-test, or the token can't see it." });
   });
 
   await live('test() with a fake token is refused (401)', async () => {
@@ -393,7 +393,7 @@ async function sectionTodoist() {
 async function sectionGithub() {
   head('3b. GitHub (mocked)');
   const cfg = { token: TOK };
-  const H = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'Vulqen', Authorization: `Bearer ${TOK}` };
+  const H = { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'Orbomi', Authorization: `Bearer ${TOK}` };
   const user = { login: 'octocat', id: 583231, name: 'The Octocat' };
   const issue = (o) => ({
     id: o.id, number: o.number, title: o.title, state: 'open', html_url: `https://github.com/${o.repo}/issues/${o.number}`,
@@ -596,10 +596,10 @@ async function sectionNotion() {
 
   await t('test(): GET users/me + GET database', async () => {
     const m = mock([
-      ['GET', 'https://api.notion.com/v1/users/me', () => json(200, { object: 'user', id: 'bot-1', type: 'bot', name: 'Vulqen sync', bot: {} })],
+      ['GET', 'https://api.notion.com/v1/users/me', () => json(200, { object: 'user', id: 'bot-1', type: 'bot', name: 'Orbomi sync', bot: {} })],
       ['GET', `https://api.notion.com/v1/databases/${DB}`, () => json(200, dbCheckbox)],
     ]);
-    assert.deepEqual(await I.test('notion', cfg), { ok: true, who: 'Vulqen sync' });
+    assert.deepEqual(await I.test('notion', cfg), { ok: true, who: 'Orbomi sync' });
     m.done();
     assert.deepEqual(m.seq(), ['GET https://api.notion.com/v1/users/me', `GET https://api.notion.com/v1/databases/${DB}`]);
     for (const c of m.calls) assert.deepEqual(c.headers, H);
@@ -615,7 +615,7 @@ async function sectionNotion() {
       ['GET', 'https://api.notion.com/v1/users/me', () => json(200, { name: 'Bot' })],
       ['GET', `https://api.notion.com/v1/databases/${DB}`, () => json(200, { properties: { Name: dbCheckbox.properties.Name } })],
     ]);
-    assert.deepEqual(await I.test('notion', cfg), { ok: false, error: 'Add a checkbox or a status property to this Notion database so Vulqen can mark tasks done.' });
+    assert.deepEqual(await I.test('notion', cfg), { ok: false, error: 'Add a checkbox or a status property to this Notion database so Orbomi can mark tasks done.' });
     mock([
       ['GET', 'https://api.notion.com/v1/users/me', () => json(200, { name: 'Bot' })],
       ['GET', `https://api.notion.com/v1/databases/${DB}`, () => json(200, dbCheckbox)],
@@ -822,7 +822,7 @@ async function sectionCommonErrors() {
       const msg = `Can't reach ${p.name} right now.`;
       assert.deepEqual(await I.test(p.id, cfgs[p.id]), { ok: false, error: msg });
       const err = await rejects(I.fetchTasks(p.id, cfgs[p.id]), msg);
-      assert.equal(err.code, 'VULQEN_INTEGRATION');
+      assert.equal(err.code, 'ORBOMI_INTEGRATION');
       assert.deepEqual(await I.complete(p.id, cfgs[p.id], tasks[p.id]), { ok: false, error: msg });
     });
 

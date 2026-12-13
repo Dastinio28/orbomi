@@ -1,6 +1,6 @@
 // Logic shared by the service worker, the popup and the blocked page.
 
-// Never block while Vulqen is unreachable for longer than this.
+// Never block while Orbomi is unreachable for longer than this.
 export const GRACE_MS = 15000;
 
 // "YouTube.com", "*.youtube.com", "https://www.x.com/path" -> "youtube.com", "www.x.com"
@@ -28,9 +28,9 @@ export function cleanKeyword(h) {
 
 const num = (x) => (typeof x === 'number' && isFinite(x) ? x : 0);
 
-// Accept the app answer only if it is the Vulqen contract, then make every field safe to read.
+// Accept the app answer only if it is the Orbomi contract, then make every field safe to read.
 export function normalizeState(j) {
-  if (!j || typeof j !== 'object' || j.v !== 1 || j.app !== 'Vulqen') return null;
+  if (!j || typeof j !== 'object' || j.v !== 1 || (j.app !== 'Orbomi' && j.app !== 'Vulqen')) return null;
   const f = j.focus && typeof j.focus === 'object' ? j.focus : {};
   const q = j.quiet && typeof j.quiet === 'object' ? j.quiet : {};
   const allowUntil = {};
@@ -39,7 +39,7 @@ export function normalizeState(j) {
   }
   return {
     v: 1,
-    app: 'Vulqen',
+    app: 'Orbomi',
     version: typeof j.version === 'string' ? j.version : '',
     focus: { mode: typeof f.mode === 'string' ? f.mode : '', end: num(f.end), dur: num(f.dur) },
     block: j.block === true,

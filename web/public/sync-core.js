@@ -1,15 +1,15 @@
-/* Vulqen sync: the PC and the phone share one Firestore document whose id is a long secret (shown as a QR code).
+/* Orbomi sync: the PC and the phone share one Firestore document whose id is a long secret (shown as a QR code).
    Used by the Electron main process (Node) and by the web app (browser). Only tasks, focus length, focus timer
    and focus statistics are shared. Window titles never leave the PC. */
 (function (root, factory) {
   const m = factory();
-  if (typeof module === "object" && module.exports) module.exports = m; else root.VulqenSync = m;
+  if (typeof module === "object" && module.exports) module.exports = m; else root.OrbomiSync = m;
 })(typeof self !== "undefined" ? self : this, function () {
 "use strict";
 const PROJECT = "veyra-companion";   // Firebase project id (cannot be renamed)
 const KEY = "AIzaSyACItJ3-yn0weeK9fCdQA5uRj5CTGK3CyA";
-const WEB = "https://vulqen.web.app";
-const DOWNLOAD = "https://github.com/Dastinio28/vulqen/releases/latest/download/Vulqen-Setup.exe";
+const WEB = "https://orbomi.web.app";
+const DOWNLOAD = "https://github.com/Dastinio28/orbomi/releases/latest/download/Orbomi-Setup.exe";
 const BASE = "https://firestore.googleapis.com/v1/projects/" + PROJECT + "/databases/(default)/documents/spaces/";
 const KEEP_DAYS = 70, TOMB_DAYS = 30;
 

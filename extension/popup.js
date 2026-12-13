@@ -29,7 +29,7 @@ function render() {
   const status = $('status');
   status.classList.toggle('on', v.connected);
   status.classList.toggle('off', !v.connected);
-  $('statusText').textContent = v.connected ? 'Connected to Vulqen' : "Vulqen isn't running on this PC";
+  $('statusText').textContent = v.connected ? 'Connected to Orbomi' : "Orbomi isn't running on this PC";
   $('hint').hidden = v.connected;
 
   const st = v.st;

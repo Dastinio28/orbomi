@@ -4,8 +4,8 @@ const path = require("path");
 const fs = require("fs");
 const os = require("os");
 const { spawn } = require("child_process");
-// Start-up timing (VULQEN_TIMING=1): milliseconds since the process started, written to timing.json
-const MARKS = {}, TIMING = !!process.env.VULQEN_TIMING;
+// Start-up timing (ORBOMI_TIMING=1): milliseconds since the process started, written to timing.json
+const MARKS = {}, TIMING = !!process.env.ORBOMI_TIMING;
 function mark(n) { if (!TIMING || MARKS[n]) return; MARKS[n] = Math.round(process.uptime() * 1000); if (n === "first-frame") setTimeout(() => { try { fs.writeFileSync(path.join(app.getPath("userData"), "timing.json"), JSON.stringify(MARKS, null, 1)); } catch (_) {} }, 3000); }
 mark("main");
 const VSync = require("./renderer/sync-core.js");
@@ -16,11 +16,11 @@ const { createMail } = require("./mail.js");
 let Integr = null; try { Integr = require("./integrations.js"); } catch (_) { Integr = null; }
 
 const VERSION = require("./package.json").version;
-const SELFTEST = !!process.env.VULQEN_SELFTEST;
-const FORCE_FIRST = !!process.env.VULQEN_FIRSTRUN;
+const SELFTEST = !!process.env.ORBOMI_SELFTEST;
+const FORCE_FIRST = !!process.env.ORBOMI_FIRSTRUN;
 const LOGIN = process.argv.includes("--login");          // started by Windows at sign-in: everything not needed right away waits
 const CARD_MAX = 318;                             // cards open above (or below) the bar
-const Arc = require("./renderer/arc.js");         // the bar: round buttons on an arc of glass round Vulqen
+const Arc = require("./renderer/arc.js");         // the bar: round buttons on an arc of glass round Orbomi
 const DOT = 30;                                   // window size while asleep
 const SIZE_MIN = 64, SIZE_MAX = 200;
 const PAD = 18;                                   // free margin at the window sides so shadows are never cut off
@@ -51,12 +51,36 @@ const KEY_IDS = ["palette", "focus", "task", "brk", "sleep"];
 const ACCEL = /^((Control|Ctrl|Alt|Shift|Super|CommandOrControl)\+){1,3}([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Enter|Home|End|Insert|Delete|PageUp|PageDown|Up|Down|Left|Right)$/;
 const IT_MANAGED = !!process.execPath && process.execPath.toLowerCase().startsWith(String(process.env.ProgramFiles || "C:\\Program Files").toLowerCase() + "\\");   // per-machine MSI: IT handles updates
 
-if (process.env.VULQEN_USERDATA) app.setPath("userData", process.env.VULQEN_USERDATA);   // tests never touch real data
+if (process.env.ORBOMI_USERDATA) app.setPath("userData", process.env.ORBOMI_USERDATA);   // tests never touch real data
+// 0.9.0: Vulqen is now Orbomi. Her data folder (%APPDATA%\Vulqen) is copied over once, before anything reads it:
+// "Local State" too, it holds the key that unlocks the saved tokens. Caches stay behind; the old folder is kept untouched.
+const OLD_NAMES = ["vulqen", "veyra"];
+(function moveVulqenData() {
+  if (process.env.ORBOMI_USERDATA && !process.env.ORBOMI_MOVE_FROM) return;
+  try {
+    const from = process.env.ORBOMI_MOVE_FROM || path.join(app.getPath("appData"), "Vulqen"), to = app.getPath("userData");
+    if (path.resolve(from).toLowerCase() === path.resolve(to).toLowerCase()) return;
+    if (!fs.existsSync(path.join(from, "vulqen.json")) || fs.existsSync(path.join(to, "orbomi.json"))) return;
+    const SKIP = /^(Cache|Code Cache|GPUCache|DawnCache|DawnGraphiteCache|DawnWebGPUCache|GrShaderCache|GraphiteDawnCache|ShaderCache|GPUPersistentCache|blob_storage|Crashpad|logs|.*\.log|SingletonLock|lockfile)$/i;
+    fs.mkdirSync(to, { recursive: true });
+    for (const n of fs.readdirSync(from)) {
+      if (SKIP.test(n)) continue;
+      try { fs.cpSync(path.join(from, n), path.join(to, n), { recursive: true, force: false, errorOnExist: false }); } catch (_) {}
+    }
+    fs.renameSync(path.join(to, "vulqen.json"), path.join(to, "orbomi.json"));
+    try {                                                   // her own words in the starter tasks follow the new name
+      const f = path.join(to, "orbomi.json"), j = JSON.parse(fs.readFileSync(f, "utf8"));
+      for (const t of Array.isArray(j.tasks) ? j.tasks : []) for (const k of ["title", "text", "name"]) if (typeof t[k] === "string") t[k] = t[k].replace(/\bVulqen\b/g, "Orbomi");
+      fs.writeFileSync(f, JSON.stringify(j, null, 2));
+    } catch (_) {}
+    try { fs.writeFileSync(path.join(from, "MOVED-TO-ORBOMI.txt"), "Vulqen is now Orbomi. Your data was copied to " + to + "\r\n"); } catch (_) {}
+  } catch (_) {}
+})();
 const LOCKED = app.requestSingleInstanceLock();
 if (!LOCKED) app.quit();
 // kept from the Veyra days: same Windows identity, updates install over the old app. A copy run from the source code
-// gets its own id, so Windows never names Vulqen "Electron" after a test run.
-app.setAppUserModelId(app.isPackaged ? "app.veyra.beta" : "app.vulqen.dev");
+// gets its own id, so Windows never names Orbomi "Electron" after a test run.
+app.setAppUserModelId(app.isPackaged ? "app.veyra.beta" : "app.orbomi.dev");
 
 let win = null, fx = null, hub = null, splash = null, gate = null, tray = null, watcher = null, cursorTimer = null, physTimer = null;
 let store = {};
@@ -68,18 +92,18 @@ let focusState = { mode: "repos", end: 0, dur: 0 };
 let remoteStarted = false, lastAppliedFocus = null;   // a focus started on the phone is counted there, not here
 let mascotReady = false, mascotWanted = false, hubReady = false, hubWanted = false, hubWelcome = false, hubView = "home";
 const errors = [];
-// an unexpected error in the main process is written to the log and Vulqen carries on: never a JavaScript error box on the desktop
+// an unexpected error in the main process is written to the log and Orbomi carries on: never a JavaScript error box on the desktop
 process.on("uncaughtException", (e) => { errors.push("main " + (e && e.stack || e)); try { fs.appendFileSync(path.join(app.getPath("userData"), "errors.log"), new Date().toISOString() + " " + (e && e.stack || e) + "\n"); } catch (_) {} });
 
 /* ---------- Storage ---------- */
-const storeFile = () => path.join(app.getPath("userData"), "vulqen.json");
+const storeFile = () => path.join(app.getPath("userData"), "orbomi.json");
 function readJSON(f) { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } }
-// Vulqen was called Veyra until 0.6: her data moves over on the first start after the rename.
+// Orbomi was called Veyra until 0.6: her data moves over on the first start after the rename.
 function loadStore() {
   const s = readJSON(storeFile());
   if (s) return s;
   const old = [path.join(app.getPath("userData"), "veyra.json")];
-  if (!process.env.VULQEN_USERDATA) old.push(path.join(app.getPath("appData"), "Veyra", "veyra.json"));
+  if (!process.env.ORBOMI_USERDATA) old.push(path.join(app.getPath("appData"), "Veyra", "veyra.json"));
   for (const f of old) { const o = readJSON(f); if (o) { o.migratedFrom = "veyra"; justMigrated = true; return o; } }
   return {};
 }
@@ -95,7 +119,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // a whole number of pixels Windows accepts: Math.round can give -0, which Electron refuses (the drag crash of 0.7.5)
 const px = (v) => (Math.round(v) | 0);
 const userSettings = () => Object.assign({}, DEFAULTS, store.settings || {});
-/* what Vulqen actually does: the user's settings, with the team's policy on top (it can only add, never remove) */
+/* what Orbomi actually does: the user's settings, with the team's policy on top (it can only add, never remove) */
 function teamPolicy() { return store.team && store.team.id ? store.team.policy || null : null; }
 function settings() {
   const s = userSettings(), p = teamPolicy();
@@ -153,7 +177,7 @@ function statsView() {
 }
 const pushStats = () => { if (hub && !hub.isDestroyed()) hub.webContents.send("stats", statsView()); };
 
-/* ---------- Geometry: the window grows with Vulqen's size ---------- */
+/* ---------- Geometry: the window grows with Orbomi's size ---------- */
 /* The bar wraps part of the way round her, on the side away from the nearest screen corner, following her shape
    (renderer/arc.js, shared with the mascot window). The window leaves room for it and for a card past it. */
 function dims() {
@@ -248,7 +272,7 @@ function createWindow(hidden) {
     x: px(M.x - o.x), y: px(M.y - o.y), width: W, height: H,
     frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false,
     resizable: true, thickFrame: false, maximizable: false, minimizable: false, fullscreenable: false,
-    skipTaskbar: true, alwaysOnTop: true, show: false, type: "toolbar", title: "Vulqen",
+    skipTaskbar: true, alwaysOnTop: true, show: false, type: "toolbar", title: "Orbomi",
     icon: ICON(),
     webPreferences: { preload: PRELOAD(), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, v8CacheOptions: "bypassHeatCheck" }
   });
@@ -280,7 +304,7 @@ function applyOnTop() { if (!win) return; if (settings().onTop) win.setAlwaysOnT
 // Hidden from screen sharing and recordings (Windows 10 2004+): she stays on your screen, not on the one you share.
 function applyProtection() { const on = !!settings().hideInShares; for (const w of [win, fx, gate]) if (w && !w.isDestroyed()) { try { w.setContentProtection(on); } catch (_) {} } }
 
-/* ---------- The Vulqen app (control center) ---------- */
+/* ---------- The Orbomi app (control center) ---------- */
 function openHub(view, opts = {}) {
   if (view) hubView = view;
   if (hub && !hub.isDestroyed() && opts.welcome && !hub.isVisible()) { quittingHub(); }
@@ -295,14 +319,14 @@ function openHub(view, opts = {}) {
   hubReady = false; hubWanted = !opts.hidden; hubWelcome = !!opts.welcome;
   hub = new BrowserWindow({
     width: Math.min(1180, wa.width - 40), height: Math.min(780, wa.height - 40), minWidth: 900, minHeight: 620, center: true,
-    frame: false, show: false, backgroundColor: HUB_BG(), title: "Vulqen", icon: ICON(),
+    frame: false, show: false, backgroundColor: HUB_BG(), title: "Orbomi", icon: ICON(),
     webPreferences: { preload: PRELOAD(), contextIsolation: true, nodeIntegration: false }
   });
   track(hub, "hub");
   hub.setMenu(null);
   hub.loadFile(path.join(__dirname, "renderer", "hub.html"));
   hub.once("ready-to-show", () => { hubReady = true; if (hubWanted) { hub.show(); hub.focus(); } applyOverlay(); });
-  // 0.8.1: closing hides it (instant reopen); it is really closed only when Vulqen quits
+  // 0.8.1: closing hides it (instant reopen); it is really closed only when Orbomi quits
   hub.once("ready-to-show", () => { if (!hubWanted) try { hub.webContents.send("vis", false); } catch (_) {} });
   hub.on("close", (e) => { if (quitting || SELFTEST) return; e.preventDefault(); if (hub.isFullScreen()) hub.setFullScreen(false); hub.hide(); });
   for (const [ev, on] of [["show", true], ["hide", false], ["minimize", false], ["restore", true]]) hub.on(ev, () => { try { hub.webContents.send("vis", on); } catch (_) {} });
@@ -319,7 +343,7 @@ function prepareHub() { if (SELFTEST || hub || !store.onboarded) return; if (pow
 /* 0.8.5: battery saver, off unless turned on in the app: on battery she draws fewer frames at rest, her agents' planets
    stop orbiting while none works, and the app window is only prepared in advance once the PC is plugged in again */
 let powerSaver = null, hubPrepWait = false;
-function onBatteryNow() { if (process.env.VULQEN_BATTERY) return process.env.VULQEN_BATTERY === "1"; try { return powerMonitor.isOnBatteryPower(); } catch (_) { return false; } }
+function onBatteryNow() { if (process.env.ORBOMI_BATTERY) return process.env.ORBOMI_BATTERY === "1"; try { return powerMonitor.isOnBatteryPower(); } catch (_) { return false; } }
 function powerTick() {
   const saver = !!settings().batterySaver && onBatteryNow();
   if (saver === powerSaver) return;
@@ -334,7 +358,7 @@ function showSplash() {
   return new Promise((resolve) => {
     splash = new BrowserWindow({
       width: 460, height: 480, center: true, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false,
-      resizable: false, maximizable: false, alwaysOnTop: true, show: false, title: "Vulqen", icon: ICON(),
+      resizable: false, maximizable: false, alwaysOnTop: true, show: false, title: "Orbomi", icon: ICON(),
       webPreferences: { preload: PRELOAD(), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
     });
     track(splash, "splash");
@@ -380,7 +404,7 @@ function throwObjects(n) {
   if (fx.webContents.isLoading()) fx.webContents.once("did-finish-load", send); else send();
 }
 
-/* ---------- Cursor: clickable zones + Vulqen follows the mouse with her eyes ---------- */
+/* ---------- Cursor: clickable zones + Orbomi follows the mouse with her eyes ---------- */
 let rects = [], ignoring = true, testCursor = null, testButton = null;
 /* 0.8.5: she steps aside while the cursor works near her. After a short while in the ring around her (not on her),
    she fades to 30 %. Clicks there already pass through to the window behind. On her body, clicks pass through only
@@ -428,7 +452,7 @@ function startCursor() {
   }, 50);
 }
 
-/* ---------- Drag physics: Vulqen trails the cursor on a spring, can be thrown, bounces off the screen edges ---------- */
+/* ---------- Drag physics: Orbomi trails the cursor on a spring, can be thrown, bounces off the screen edges ---------- */
 let phys = null;
 function startDrag() {
   if (!win || sleeping) return;
@@ -518,7 +542,7 @@ const MUSIC_T = /\b(youtube music|spotify|deezer|soundcloud|apple music|tidal|am
 let distAt = 0, distSaved = 0;
 function distKey(f) {
   const t = String(f.title || "").toLowerCase(), pr = String(f.proc || "").toLowerCase();
-  if (MUSIC_T.test(t) || MUSIC_P.test(pr) || /^(vulqen|electron)$/.test(pr)) return "";
+  if (MUSIC_T.test(t) || MUSIC_P.test(pr) || /^(orbomi|electron)$/.test(pr)) return "";
   return (settings().sites || []).find((k) => k && (t.includes(k) || (k.length > 3 && pr.includes(k.replace(/[^a-z0-9]/g, ""))))) || "";
 }
 function distTick(f, now = Date.now()) {
@@ -528,10 +552,10 @@ function distTick(f, now = Date.now()) {
   const d = today(); d.dis = d.dis || {}; d.dis[key] = Math.round(((d.dis[key] || 0) + dt / 1000) * 10) / 10;
   if (now - distSaved > 30000) { distSaved = now; saveStore(); }
 }
-// A game or a video in full screen: Vulqen hides and stops drawing, so the full-screen app keeps all its speed.
+// A game or a video in full screen: Orbomi hides and stops drawing, so the full-screen app keeps all its speed.
 // Not when it is one of the distracting sites during a focus: then she stays, that is her job.
 function fillsScreen(f) {
-  if (!f.rect || f.caption || f.pid === process.pid || /^vulqen$/i.test(f.proc) || /^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd)$/.test(f.klass)) return false;
+  if (!f.rect || f.caption || f.pid === process.pid || /^orbomi$/i.test(f.proc) || /^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd)$/.test(f.klass)) return false;
   let r = { x: f.rect.x, y: f.rect.y, width: Math.max(1, f.rect.w), height: Math.max(1, f.rect.h) };
   try { r = screen.screenToDipRect(null, r); } catch (_) {}
   const b = screen.getDisplayMatching(r).bounds;
@@ -558,7 +582,7 @@ const PS = `
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type @"
 using System; using System.Runtime.InteropServices; using System.Text;
-public class VulqenW {
+public class OrbomiW {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
@@ -566,10 +590,10 @@ public class VulqenW {
 "@
 $last = ""
 while ($true) {
-  $h = [VulqenW]::GetForegroundWindow()
+  $h = [OrbomiW]::GetForegroundWindow()
   $sb = New-Object System.Text.StringBuilder 512
-  [void][VulqenW]::GetWindowText($h, $sb, 512)
-  $p = 0; [void][VulqenW]::GetWindowThreadProcessId($h, [ref]$p)
+  [void][OrbomiW]::GetWindowText($h, $sb, 512)
+  $p = 0; [void][OrbomiW]::GetWindowThreadProcessId($h, [ref]$p)
   $name = ""; try { $name = (Get-Process -Id $p -ErrorAction Stop).ProcessName } catch {}
   $line = $name + "|" + $sb.ToString()
   if ($line -ne $last) { [Console]::Out.WriteLine($line); [Console]::Out.Flush(); $last = $line }
@@ -620,40 +644,58 @@ function broadcastAwake() { updateTray(); if (hub && !hub.isDestroyed()) hub.web
 function exePath() { return process.env.PORTABLE_EXECUTABLE_FILE || process.execPath; }
 const LOGIN_ARGS = ["--login"];
 function autostart() { try { return app.getLoginItemSettings({ path: exePath(), args: LOGIN_ARGS }).openAtLogin || app.getLoginItemSettings({ path: exePath() }).openAtLogin; } catch { return false; } }
-// The update from Veyra installs Vulqen in its own folder (Programs\vulqen): the old copy, its shortcuts and its
+// The update from Veyra or Vulqen installs Orbomi in its own folder (Programs\orbomi): the old copy, its shortcuts and its
 // "Start with Windows" entry are removed here, so there is never a second, outdated companion on the desktop.
-// One copy only. Windows records where Vulqen is installed (HKCU\Software\<app GUID>\InstallLocation, the GUID comes
+// One copy only. Windows records where Orbomi is installed (HKCU\Software\<app GUID>\InstallLocation, the GUID comes
 // from the appId). The copy started from there removes any other installed copy (Programs\veyra or Programs\vulqen),
 // stops it if it still runs, and points the desktop / Start menu shortcuts and "Start with Windows" at itself.
 const APP_GUID = "65ebbd07-de7e-51aa-95c3-9850999f025d";
 function removeOldInstall() {
-  if (SELFTEST || IT_MANAGED || process.env.VULQEN_USERDATA || !app.isPackaged || process.env.PORTABLE_EXECUTABLE_FILE) return;
+  if (SELFTEST || IT_MANAGED || process.env.ORBOMI_USERDATA || !app.isPackaged || process.env.PORTABLE_EXECUTABLE_FILE) return;
   const local = process.env.LOCALAPPDATA; if (!local) return;
   const me = path.dirname(process.execPath), low = (x) => path.resolve(x).toLowerCase();
-  const others = ["veyra", "vulqen"].map((n) => path.join(local, "Programs", n))
-    .filter((d) => low(d) !== low(me) && (fs.existsSync(path.join(d, "Vulqen.exe")) || fs.existsSync(path.join(d, "Veyra.exe"))));
+  const others = [...OLD_NAMES, "orbomi"].map((n) => path.join(local, "Programs", n))
+    .filter((d) => low(d) !== low(me) && ["Orbomi.exe", "Vulqen.exe", "Veyra.exe"].some((x) => fs.existsSync(path.join(d, x))));
+  for (const n of OLD_NAMES) refreshOldExtension(path.join(local, "Programs", n, "resources", "extension"));
   if (!others.length) return;
   require("child_process").execFile("reg", ["query", "HKCU\\Software\\" + APP_GUID, "/v", "InstallLocation"], { encoding: "utf8", windowsHide: true }, (err, out) => {
     const m = !err && String(out).match(/InstallLocation\s+REG_\w+\s+(.+)/);
     if (!m || low(m[1].trim()) !== low(me)) return;          // only the registered copy tidies up
     const ps = others.map((d) => "Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '" + d.replace(/'/g, "''") + "\\*' } | Stop-Process -Force").join("; ");
     require("child_process").execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { windowsHide: true }, () => setTimeout(() => {
-      for (const d of others) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {} }
+      for (const d of others) keepOnlyExtension(d);
       const dirs = [app.getPath("desktop"), path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs")];
-      for (const dir of dirs) for (const name of ["Vulqen.lnk", "Veyra.lnk"]) {
+      for (const dir of dirs) for (const name of ["Orbomi.lnk", "Vulqen.lnk", "Veyra.lnk"]) {
         const l = path.join(dir, name);
         try {
           if (!fs.existsSync(l)) continue;
           const tgt = String(shell.readShortcutLink(l).target || "");
           if (!others.some((d) => low(tgt).startsWith(low(d) + path.sep))) continue;
-          if (name === "Veyra.lnk") fs.unlinkSync(l); else shell.writeShortcutLink(l, "update", { target: process.execPath, cwd: me, icon: process.execPath, iconIndex: 0 });
+          if (name !== "Orbomi.lnk") fs.unlinkSync(l); else shell.writeShortcutLink(l, "update", { target: process.execPath, cwd: me, icon: process.execPath, iconIndex: 0 });
         } catch (_) {}
       }
       migrateAutostart();
     }, 900));
   });
 }
-// After the rename the old exe (Veyra.exe, Veyra-beta.exe) is gone: point "Start with Windows" at Vulqen.
+/* An old copy goes, except its browser extension folder: Chrome and Edge load the extension from there (unpacked), so
+   it stays where it is, with Orbomi's current extension files in it, and keeps working without a new install. */
+function keepOnlyExtension(d) {
+  const res = path.join(d, "resources"), ext = path.join(res, "extension"), rm = (x) => { try { fs.rmSync(x, { recursive: true, force: true }); } catch (_) {} };
+  if (!fs.existsSync(path.join(ext, "manifest.json"))) return rm(d);
+  for (const n of fs.readdirSync(d)) if (n.toLowerCase() !== "resources") rm(path.join(d, n));
+  for (const n of fs.readdirSync(res)) if (n.toLowerCase() !== "extension") rm(path.join(res, n));
+  refreshOldExtension(ext);
+}
+function refreshOldExtension(ext) {
+  try {
+    if (!fs.existsSync(path.join(ext, "manifest.json")) || path.resolve(ext).toLowerCase() === path.resolve(extDir()).toLowerCase()) return;
+    const v = (f) => { try { return JSON.parse(fs.readFileSync(path.join(f, "manifest.json"), "utf8")).version; } catch (_) { return ""; } };
+    const same = v(ext) === v(extDir()) && fs.readFileSync(path.join(ext, "shared.js"), "utf8") === fs.readFileSync(path.join(extDir(), "shared.js"), "utf8");
+    if (!same) fs.cpSync(extDir(), ext, { recursive: true, force: true });
+  } catch (_) {}
+}
+// After the rename the old exe (Veyra.exe, Vulqen.exe) is gone: point "Start with Windows" at Orbomi.
 /* 0.8.5, once: an arc or shortcuts never changed from the old defaults move to the new ones (3 buttons, one palette shortcut) */
 function migrate085() {
   if (store.mig085) return;
@@ -664,7 +706,7 @@ function migrate085() {
   }
   store.mig085 = true; saveStore();
 }
-/* 0.8.8: "App" (back to the Vulqen app) joins the bar; a bar chosen by hand gets it too while it has room */
+/* 0.8.8: "App" (back to the Orbomi app) joins the bar; a bar chosen by hand gets it too while it has room */
 function migrate088() {
   if (store.mig088) return;
   const u = store.settings;
@@ -687,12 +729,12 @@ function detectInstalled() {
 }
 ipcMain.handle("detect:get", () => detectInstalled());
 function migrateAutostart() {
-  if (SELFTEST || process.env.VULQEN_USERDATA || !app.isPackaged) return;
+  if (SELFTEST || process.env.ORBOMI_USERDATA || !app.isPackaged) return;
   const RUN = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
   try {
     // Electron only lists entries that point at this exe, so the Run key is read directly.
     const ps = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $k=Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'; " +
-      "'app.veyra.beta','electron.app.Veyra' | ForEach-Object { if ($k.$_) { $_ + '|' + $k.$_ } }";
+      "'app.veyra.beta','electron.app.Veyra','electron.app.Vulqen' | ForEach-Object { if ($k.$_) { $_ + '|' + $k.$_ } }";
     require("child_process").execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", ps], { encoding: "utf8", windowsHide: true }, (err, out) => {
     if (err) return;
     let repoint = false;
@@ -722,15 +764,15 @@ function resetPosition() { M = defaultM(); layout = computeLayout(); clampM(); s
 function menuTemplate() {
   const fm = store.focusMin || 25, running = focusState.mode === "focus";
   return [
-    { label: "Open Vulqen", click: () => openHub() },
+    { label: "Open Orbomi", click: () => openHub() },
     ...(unreadN() ? [{ label: unreadN() === 1 ? "1 new answer from your agents" : unreadN() + " new answers from your agents", click: () => openHub("agents") }] : []),
     ...(updateState.status === "ready" ? [{ label: "Restart to update to " + updateState.version, click: installUpdate }] : []),
     { label: running ? "Stop the focus" : "Start a " + fm + "-min focus", click: () => { if (running) cmd({ type: "stopfocus" }); else { if (sleeping) wake(); cmd({ type: "focus", min: fm }); } } },
-    { label: sleeping ? "Wake Vulqen" : "Put Vulqen to sleep", click: () => (sleeping ? wake() : sleep()) },
+    { label: sleeping ? "Wake Orbomi" : "Put Orbomi to sleep", click: () => (sleeping ? wake() : sleep()) },
     { label: "Move her back to the corner", click: resetPosition },
     { type: "separator" },
     { label: "Start with Windows", type: "checkbox", checked: autostart(), click: (it) => setAutostart(it.checked) },
-    { label: "Quit Vulqen", click: () => app.quit() }
+    { label: "Quit Orbomi", click: () => app.quit() }
   ];
 }
 const unreadN = () => (agentSrv ? agentSrv.unread() : 0);
@@ -745,7 +787,7 @@ function agentCounts() { const l = agentSrv ? agentSrv.list() : []; const n = (s
 function badgeDesc() {
   const c = agentCounts(), u = unreadN();
   const parts = [c.wait ? c.wait + " need" + (c.wait > 1 ? "" : "s") + " you" : "", c.err ? c.err + " failed" : "", c.run ? c.run + " working" : "", u ? u + " new answer" + (u > 1 ? "s" : "") : ""].filter(Boolean);
-  return parts.length ? "Vulqen · " + parts.join(" · ") : "Vulqen";
+  return parts.length ? "Orbomi · " + parts.join(" · ") : "Orbomi";
 }
 function updateBadge() {
   const c = agentCounts(), n = c.wait || c.err, kind = c.wait ? "wait" : "err", key = n ? kind + ":" + Math.min(n, 10) : "";
@@ -892,7 +934,7 @@ ipcMain.on("win:ctl", (e, a) => {
 });
 ipcMain.on("app:quit", () => app.quit());
 ipcMain.on("clip:write", (_e, t) => { if (typeof t === "string" && t.length < 2000) clipboard.writeText(t); });
-const OPEN_OK = /^https:\/\/([a-z0-9-]+\.)*(vulqen\.web\.app|veyra-companion\.web\.app|getvulqen\.web\.app|github\.com|todoist\.com|linear\.app|notion\.so|notion\.com|atlassian\.net|atlassian\.com|spotify\.com|deezer\.com|youtube\.com|apple\.com|soundcloud\.com|tidal\.com|amazon\.[a-z.]+|chromewebstore\.google\.com|microsoftedge\.microsoft\.com|chatgpt\.com|chat\.openai\.com|claude\.ai|chat\.deepseek\.com|grok\.com|x\.com)(\/|$)/i;
+const OPEN_OK = /^https:\/\/([a-z0-9-]+\.)*(orbomi\.web\.app|veyra-companion\.web\.app|getorbomi\.web\.app|vulqen\.web\.app|getvulqen\.web\.app|github\.com|todoist\.com|linear\.app|notion\.so|notion\.com|atlassian\.net|atlassian\.com|spotify\.com|deezer\.com|youtube\.com|apple\.com|soundcloud\.com|tidal\.com|amazon\.[a-z.]+|chromewebstore\.google\.com|microsoftedge\.microsoft\.com|chatgpt\.com|chat\.openai\.com|claude\.ai|chat\.deepseek\.com|grok\.com|x\.com)(\/|$)/i;
 const CHAT_KINDS = new Set(["chatgpt", "claudeai", "deepseek", "grok"]);
 const CHAT_HOME = { chatgpt: "https://chatgpt.com/", claudeai: "https://claude.ai/", deepseek: "https://chat.deepseek.com/", grok: "https://grok.com/" };
 ipcMain.on("open:url", (_e, u) => { if (typeof u === "string" && u.length < 600 && OPEN_OK.test(u)) shell.openExternal(u); });
@@ -914,20 +956,20 @@ function agentsStatus() {
   const i = agentSrv.info();
   return { list: agentSrv.list(), claude: agentSrv.claudeStatus(), codex: agentSrv.codexStatus(), cli: agentSrv.cliStatus(), desk: deskStatus(), ext: i.ext, chat: i.chat, port: i.port, extDir: extDir(), unread: agentSrv.unread() };
 }
-function watchSrc() { return app.isPackaged ? path.join(process.resourcesPath, "hook", "vulqen-watch.exe") : path.join(__dirname, "hook", "vulqen-watch.exe"); }
+function watchSrc() { return app.isPackaged ? path.join(process.resourcesPath, "hook", "orbomi-watch.exe") : path.join(__dirname, "hook", "orbomi-watch.exe"); }
 let deskSrv = null;
 function deskStatus() {
   if (settings().deskChats === false) return { state: "off", windows: [] };
   return { state: !deskSrv || deskSrv.running() ? "on" : "error", windows: deskSrv ? deskSrv.windows() : [] };
 }
 function startDesk() {
-  if (deskSrv || !agentSrv || SELFTEST && !process.env.VULQEN_DESKTEST) return;
-  if (!fs.existsSync(watchSrc())) { updLog("desktop chats: vulqen-watch.exe missing"); return; }
+  if (deskSrv || !agentSrv || SELFTEST && !process.env.ORBOMI_DESKTEST) return;
+  if (!fs.existsSync(watchSrc())) { updLog("desktop chats: orbomi-watch.exe missing"); return; }
   deskSrv = createDesktop({ exe: watchSrc(), every: 1500, log: (m) => updLog("desktop chats: " + m), onChat: (it) => { try { agentSrv.chat(it); } catch (e) { updLog("desktop chat " + e.message); } } });
   if (settings().deskChats !== false) deskSrv.start();
 }
-function hookSrc() { return app.isPackaged ? path.join(process.resourcesPath, "hook", "vulqen-hook.exe") : path.join(__dirname, "hook", "vulqen-hook.exe"); }
-// a conversation to show when the Agents view opens (from a notification, a bubble or vulqen://agents/<id>)
+function hookSrc() { return app.isPackaged ? path.join(process.resourcesPath, "hook", "orbomi-hook.exe") : path.join(__dirname, "hook", "orbomi-hook.exe"); }
+// a conversation to show when the Agents view opens (from a notification, a bubble or orbomi://agents/<id>)
 let convOpen = null;
 function takeConvOpen() { const c = convOpen; convOpen = null; return c; }
 function openConv(id) {
@@ -936,17 +978,17 @@ function openConv(id) {
   if (hub && !hub.isDestroyed() && hubReady) { convOpen = null; hubSend("conv:open", id); }
   openHub("agents");
 }
-// Vulqen asleep or hidden: a finished task or a question shows as a Windows notification instead of a bubble
+// Orbomi asleep or hidden: a finished task or a question shows as a Windows notification instead of a bubble
 const notes = new Map();                                 // conversation -> its Windows notifications
 /* 0.8.5: away = she is hidden or asleep, or nobody touched the PC for 2 minutes (a bubble would fade unseen) */
-const idleSec = () => { if (SELFTEST && !process.env.VULQEN_IDLE) return 0; if (process.env.VULQEN_IDLE) return +process.env.VULQEN_IDLE; try { return powerMonitor.getSystemIdleTime(); } catch (_) { return 0; } };
+const idleSec = () => { if (SELFTEST && !process.env.ORBOMI_IDLE) return 0; if (process.env.ORBOMI_IDLE) return +process.env.ORBOMI_IDLE; try { return powerMonitor.getSystemIdleTime(); } catch (_) { return 0; } };
 function userAway() { return sleeping || !win || win.isDestroyed() || !win.isVisible() || idleSec() >= 120; }
 /* 0.8.5: what the user is already looking at gets no bubble: the agent's own app, or the terminal or editor of its project */
 const TERM_WIN = /^(windowsterminal|wt|openconsole|conhost|cmd|powershell|pwsh|mintty|bash|wezterm-gui|alacritty|hyper|tabby|warp|code|code - insiders|cursor|windsurf|zed|idea64|pycharm64|webstorm64|rider64|goland64|clion64|devenv)$/i;
 const BROWSER_WIN = /^(chrome|msedge|firefox|brave|opera|vivaldi|arc)$/i;
 const SITE_WORD = { chatgpt: /chatgpt/i, claudeai: /claude/i, deepseek: /deepseek/i, grok: /grok/i };
 function lookingAt(a) {
-  if (SELFTEST && !process.env.VULQEN_LOOKTEST) return false;
+  if (SELFTEST && !process.env.ORBOMI_LOOKTEST) return false;
   const f = lastFgObj; if (!f || !a) return false;
   const pr = String(f.proc || "").replace(/\.exe$/i, ""), ti = String(f.title || "");
   const proj = a.project ? String(a.project).toLowerCase() : "";
@@ -970,7 +1012,7 @@ function agentNote(a) {
   set.add(n); notes.set(k, set); n.show();
   return true;
 }
-// the real logo of the brand involved (notifications show it), Vulqen's own icon otherwise
+// the real logo of the brand involved (notifications show it), Orbomi's own icon otherwise
 const LOGOS = () => path.join(__dirname, "renderer", "brand", "logos");
 function logoFor(id) { if (id === "claudeai") id = "claude"; const f = path.join(LOGOS(), String(id || "").replace(/[^a-z0-9]/g, "") + ".png"); return id && fs.existsSync(f) ? f : ICON(); }
 // "Viewed": no longer new, its planet leaves the ring, its notifications leave the Action Center
@@ -1049,7 +1091,7 @@ function startAgents() {
     onExpire: (ids) => dropNotes(ids),                                               // an hour unused: its notifications go too
     claudeTitle: (sid) => claudeDesktopSession(sid).then((r) => (r && r.title) || null).catch(() => null),
     log: (m) => updLog("agents: " + m),
-    // a permission question waits for an answer in Vulqen, unless the user is at the agent's own window (it asks there)
+    // a permission question waits for an answer in Orbomi, unless the user is at the agent's own window (it asks there)
     permAsk: () => settings().agentPerms !== false && !atAgentWindow(),
     permAtAgent: () => atAgentWindow(),
     onPerm: () => updateTray(),
@@ -1091,11 +1133,11 @@ function startAgents() {
   });
 }
 ipcMain.handle("agents:status", () => agentsStatus());
-// Allow once / Deny, only from a click in Vulqen (the card on her, or the app)
+// Allow once / Deny, only from a click in Orbomi (the card on her, or the app)
 ipcMain.handle("perm:decide", (_e, id, answer) => !!(agentSrv && typeof id === "string" && id.length < 40 && (answer === "allow" || answer === "deny") && agentSrv.permDecide(id, answer)));
 // the window where agents ask for themselves: a terminal, an editor, the Claude or Codex app
 const AGENT_WIN = /^(claude|codex|chatgpt|chatgpt classic|grok|deepseek|windowsterminal|wt|openconsole|conhost|cmd|powershell|pwsh|mintty|bash|wezterm-gui|alacritty|hyper|tabby|warp|code|code - insiders|cursor|windsurf|zed|idea64|pycharm64|webstorm64|rider64|goland64|clion64|devenv)$/i;
-function atAgentWindow() { if (SELFTEST && !process.env.VULQEN_PERMFG) return false; const f = lastFgObj; return !!(f && AGENT_WIN.test(String(f.proc || "").replace(/\.exe$/i, ""))); }
+function atAgentWindow() { if (SELFTEST && !process.env.ORBOMI_PERMFG) return false; const f = lastFgObj; return !!(f && AGENT_WIN.test(String(f.proc || "").replace(/\.exe$/i, ""))); }
 ipcMain.handle("agents:connect", async (_e, w) => {
   if (!agentSrv) return agentsStatus();
   if (w === "claude") agentSrv.connectClaude(); else if (w === "codex") agentSrv.connectCodex(); else if (w === "cli") await agentSrv.installCli();
@@ -1136,7 +1178,7 @@ ipcMain.handle("ext:setup", (_e, step, b) => {
   return { ok: false };
 });
 
-/* ---------- Blocking: the browser extension during a focus, or Vulqen's own "still want to open this?" screen ---------- */
+/* ---------- Blocking: the browser extension during a focus, or Orbomi's own "still want to open this?" screen ---------- */
 const allowUntil = {};
 function siteEntry(k) {
   if (SITE_DOMAINS[k]) return { key: k, domains: SITE_DOMAINS[k], host: null };
@@ -1147,7 +1189,7 @@ function siteEntry(k) {
 function extState() {
   const s = settings(), lid = s.music ? Media.listId(s.music.url) : null;
   return {
-    v: 1, app: "Vulqen", version: VERSION,
+    v: 1, app: "Orbomi", version: VERSION,
     focus: { mode: focusState.mode, end: focusState.end, dur: focusState.dur },
     block: !!(s.block && s.watch),
     sites: (s.sites || []).map(siteEntry).filter(Boolean),
@@ -1166,7 +1208,7 @@ function showGate(key) {
   gateCtx = { key, hwnd: fg && fg.hwnd, proc: fg && fg.proc };
   gate = new BrowserWindow({
     ...disp.bounds, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, resizable: false, movable: false,
-    minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, show: false, title: "Vulqen", icon: ICON(),
+    minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, show: false, title: "Orbomi", icon: ICON(),
     webPreferences: { preload: PRELOAD(), contextIsolation: true, nodeIntegration: false }
   });
   track(gate, "gate"); gate.setMenu(null); gate.setAlwaysOnTop(true, "screen-saver"); applyProtection();
@@ -1174,7 +1216,7 @@ function showGate(key) {
   gate.once("ready-to-show", () => {
     if (!gate || gate.isDestroyed()) return;
     gate.show(); gate.focus();
-    gate.webContents.send("gate", { key, name: siteName(key), start: focusState.end - focusState.dur, end: focusState.end, wait: process.env.VULQEN_GATEWAIT ? Number(process.env.VULQEN_GATEWAIT) : 10 });
+    gate.webContents.send("gate", { key, name: siteName(key), start: focusState.end - focusState.dur, end: focusState.end, wait: process.env.ORBOMI_GATEWAIT ? Number(process.env.ORBOMI_GATEWAIT) : 10 });
   });
   gate.on("closed", () => { gate = null; });
 }
@@ -1197,7 +1239,7 @@ ipcMain.on("gate:result", (_e, a) => {
 
 /* ---------- Quiet apps and focus music, switched with the focus ---------- */
 let quietQ = Promise.resolve();
-const quietAllowed = () => !SELFTEST || !!process.env.VULQEN_QUIETTEST;
+const quietAllowed = () => !SELFTEST || !!process.env.ORBOMI_QUIETTEST;
 function startQuiet() {
   const s = settings(); if (!s.quiet || !quietAllowed()) return;
   quietQ = quietQ.then(async () => {
@@ -1213,9 +1255,9 @@ function stopQuiet() {
     hubSend("quiet", { muted: store.quietMuted.length });
   }).catch((e) => updLog("quiet " + e.message));
 }
-/* ---------- Music: played or paused from Vulqen's bar whenever the user wants, never started on its own ---------- */
+/* ---------- Music: played or paused from Orbomi's bar whenever the user wants, never started on its own ---------- */
 const music = { playing: false, busy: false, opened: false };
-const musicLive = () => !SELFTEST || !!process.env.VULQEN_MUSICTEST;          // tests never open or pause a real player
+const musicLive = () => !SELFTEST || !!process.env.ORBOMI_MUSICTEST;          // tests never open or pause a real player
 function musicView() {
   const m = settings().music || {}, d = m.url ? Media.detect(m.url) : null;
   return { linked: !!d, id: d ? d.id : "", name: d ? d.name : "", url: d ? d.url : "", playing: music.playing, busy: music.busy };
@@ -1373,7 +1415,7 @@ function teamAdd(delta) {
   clearTimeout(teamAdd.t); teamAdd.t = setTimeout(teamFlush, 5 * 60000);
 }
 async function teamFlush() {
-  const t = store.team; if (teamBusy || !t || !t.id || !t.pending || (SELFTEST && !process.env.VULQEN_TEAMTEST)) return;
+  const t = store.team; if (teamBusy || !t || !t.id || !t.pending || (SELFTEST && !process.env.ORBOMI_TEAMTEST)) return;
   teamBusy = true;
   try {
     t.weeks = t.weeks || {};
@@ -1389,7 +1431,7 @@ async function teamFlush() {
 ipcMain.handle("team:join", async (_e, code) => {
   const c = Team.parseCode(code);
   if (!c) return { ok: false, error: "A team code has 24 letters and numbers. Your admin finds it in the team console." };
-  if (store.team && store.team.managed && store.team.id !== c) return { ok: false, error: "Your IT team set up Vulqen on this PC. Only they can change the team." };
+  if (store.team && store.team.managed && store.team.id !== c) return { ok: false, error: "Your IT team set up Orbomi on this PC. Only they can change the team." };
   const r = await Team.fetchTeam(c);
   if (!r.ok) return r;
   joinTeam(r.team, false); pendingJoin = null;
@@ -1397,15 +1439,15 @@ ipcMain.handle("team:join", async (_e, code) => {
   return { ok: true, team: teamInfo() };
 });
 ipcMain.handle("team:leave", () => {
-  if (store.team && store.team.managed) return { ok: false, error: "Your IT team set up Vulqen on this PC. Only they can remove the team." };
+  if (store.team && store.team.managed) return { ok: false, error: "Your IT team set up Orbomi on this PC. Only they can remove the team." };
   store.team = null; store.mode = "individual"; saveStore(); applyAll();
   return { ok: true };
 });
 ipcMain.on("mode:set", (_e, m) => { store.mode = m === "team" ? "team" : "individual"; saveStore(); });
 function handleArgv(argv) {
-  const u = (argv || []).map(String).find((a) => /^vulqen:\/\//i.test(a));
+  const u = (argv || []).map(String).find((a) => /^(orbomi|vulqen):\/\//i.test(a));
   if (!u) return false;
-  const ag = u.match(/^vulqen:\/\/(agents|open)\/?([^\s"]*)/i);
+  const ag = u.match(/^(?:orbomi|vulqen):\/\/(agents|open)\/?([^\s"]*)/i);
   if (ag) {
     let id = ""; try { id = decodeURIComponent(ag[2]).replace(/\/+$/, ""); } catch (_) {}
     if (!id) openHub("agents");
@@ -1413,7 +1455,7 @@ function handleArgv(argv) {
     else openConv(id);
     return true;
   }
-  const m = u.match(/^vulqen:\/\/join\/?([a-z0-9-]+)/i);
+  const m = u.match(/^(?:orbomi|vulqen):\/\/join\/?([a-z0-9-]+)/i);
   pendingJoin = m ? Team.parseCode(m[1]) : null;
   openHub(pendingJoin ? "team" : undefined);
   if (pendingJoin) hubSend("join", pendingJoin);
@@ -1517,13 +1559,13 @@ const secretKeys = (id) => { const p = Integr && Integr.PROVIDERS.find((x) => x.
 const enc = (s) => { try { if (safeStorage.isEncryptionAvailable()) return "enc:" + safeStorage.encryptString(s).toString("base64"); } catch (_) {} return "raw:" + Buffer.from(s).toString("base64"); };
 const dec = (s) => { s = String(s || ""); try { if (s.startsWith("enc:")) return safeStorage.decryptString(Buffer.from(s.slice(4), "base64")); if (s.startsWith("raw:")) return Buffer.from(s.slice(4), "base64").toString(); } catch (_) {} return ""; };
 function provCfg(id) { const it = (store.integrations || {})[id]; if (!it) return null; const c = {}; for (const k in it.cfg || {}) c[k] = secretKeys(id).includes(k) ? dec(it.cfg[k]) : it.cfg[k]; return c; }
-/* ---------- Mail and calendars (mail.js): unread mail, coming events, alerts from Vulqen ---------- */
+/* ---------- Mail and calendars (mail.js): unread mail, coming events, alerts from Orbomi ---------- */
 let mailSrv = null, heldMail = [];
 const MAIL_OPEN = /^https:\/\/([a-z0-9-]+\.)*(google\.com|live\.com|outlook\.com|office\.com|office365\.com|microsoft\.com|cloud\.microsoft|yahoo\.com|icloud\.com|gmx\.com|gmx\.fr|gmx\.net|orange\.fr|free\.fr|sfr\.fr|laposte\.net|aol\.com|fastmail\.com|zoom\.us|webex\.com|whereby\.com|jit\.si|discord\.gg)(\/|$)/i;
 function oauthCfg() { try { return JSON.parse(fs.readFileSync(path.join(__dirname, "oauth.json"), "utf8")); } catch (_) { return {}; } }
 function mailHidden() { return userAway(); }
 function startMail() {
-  if (mailSrv || SELFTEST && !process.env.VULQEN_MAILTEST) return;
+  if (mailSrv || SELFTEST && !process.env.ORBOMI_MAILTEST) return;
   mailSrv = createMail({
     dir: app.getPath("userData"), oauth: oauthCfg(), enc, dec, log: (m) => updLog("mail: " + m), watchExe: fs.existsSync(watchSrc()) ? watchSrc() : null,
     openUrl: (u) => shell.openExternal(u),
@@ -1540,7 +1582,7 @@ function mailSrvNew(list) {
   mailGroup(list);
 }
 let mailGroupAt = 0, mailPend = [], mailPendT = null;
-const MAIL_GAP = () => (process.env.VULQEN_MAILGAP ? +process.env.VULQEN_MAILGAP : SELFTEST ? 0 : 20 * 60000);
+const MAIL_GAP = () => (process.env.ORBOMI_MAILGAP ? +process.env.ORBOMI_MAILGAP : SELFTEST ? 0 : 20 * 60000);
 function mailGroup(list) {
   const now = Date.now(), gap = MAIL_GAP();
   if (!mailPend.length && now - mailGroupAt >= gap) { mailGroupAt = now; mailAlert(list); return; }
@@ -1671,7 +1713,7 @@ let updater = null, updateState = { status: "idle", version: null };
 function sendUpdate() { if (hub && !hub.isDestroyed()) hub.webContents.send("update", updateState); }
 function updLog(msg) { try { fs.appendFileSync(path.join(app.getPath("userData"), "update.log"), new Date().toISOString() + " " + msg + "\n"); } catch (_) {} }
 function startUpdater() {
-  if (!app.isPackaged || IT_MANAGED || process.env.PORTABLE_EXECUTABLE_FILE || (SELFTEST && !process.env.VULQEN_UPDATETEST)) return;
+  if (!app.isPackaged || IT_MANAGED || process.env.PORTABLE_EXECUTABLE_FILE || (SELFTEST && !process.env.ORBOMI_UPDATETEST)) return;
   try { updater = require("electron-updater").autoUpdater; } catch (e) { updLog("no updater " + e.message); return; }
   updater.autoDownload = true; updater.autoInstallOnAppQuit = true;
   updater.on("checking-for-update", () => updLog("checking (current " + VERSION + ")"));
@@ -1680,11 +1722,11 @@ function startUpdater() {
   updater.on("download-progress", (p) => { updateState = { status: "downloading", version: updateState.version, percent: Math.round(p.percent) }; sendUpdate(); });
   updater.on("update-downloaded", (i) => {
     updLog("downloaded " + i.version); updateState = { status: "ready", version: i.version }; sendUpdate(); updateTray();
-    cmd({ type: "say", text: "Vulqen " + i.version + " is ready. It installs when you restart me." });
+    cmd({ type: "say", text: "Orbomi " + i.version + " is ready. It installs when you restart me." });
   });
   updater.on("error", (e) => { updLog("error " + (e && e.message)); if (updateState.status !== "ready") { updateState = { status: "idle", version: null }; sendUpdate(); } });
   const check = () => updater.checkForUpdates().catch(() => {});
-  setTimeout(check, process.env.VULQEN_UPDATETEST ? 3000 : 2000); setInterval(check, 6 * 3600 * 1000);
+  setTimeout(check, process.env.ORBOMI_UPDATETEST ? 3000 : 2000); setInterval(check, 6 * 3600 * 1000);
 }
 function installUpdate() { if (updater && updateState.status === "ready") { updLog("restart to install"); quitting = true; setImmediate(() => updater.quitAndInstall(true, true)); } }
 ipcMain.on("update:install", installUpdate);
@@ -1756,17 +1798,17 @@ app.whenReady().then(async () => {
   MS = settings().size;
   try {
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "build", "tray.png")));
-    tray.setToolTip("Vulqen");
+    tray.setToolTip("Orbomi");
     tray.on("click", () => openHub());
     updateTray();
   } catch (e) { console.error("tray", e); }
   registerKeys();
-  if ((store.quietMuted || []).length) stopQuiet();                   // apps silenced when Vulqen last closed: back on
-  if (app.isPackaged && !SELFTEST) { try { app.setAsDefaultProtocolClient("vulqen"); } catch (_) {} }   // vulqen://join/<team code>
+  if ((store.quietMuted || []).length) stopQuiet();                   // apps silenced when Orbomi last closed: back on
+  if (app.isPackaged && !SELFTEST) { try { app.setAsDefaultProtocolClient("orbomi"); app.setAsDefaultProtocolClient("vulqen"); } catch (_) {} }   // orbomi://join/<team code> (vulqen:// links still work)
   screen.on("display-metrics-changed", () => { if (!sleeping && win) { clampM(); place(); } });
   const first = FORCE_FIRST || !store.onboarded;
   if (first) {
-    // First launch: the loading screen, then Vulqen shows herself in a short tour (the app opens from its last step)
+    // First launch: the loading screen, then Orbomi shows herself in a short tour (the app opens from its last step)
     const done = showSplash();
     createWindow(true);
     if (SELFTEST) runSelfTest(true);
@@ -1774,7 +1816,7 @@ app.whenReady().then(async () => {
     revealMascot();
     store.onboarded = true; saveStore();
   } else { createWindow(false); if (SELFTEST) runSelfTest(false); }
-  if (syncOn() && (!SELFTEST || process.env.VULQEN_SYNCTEST)) scheduleSync(LOGIN ? 20000 : 4000);
+  if (syncOn() && (!SELFTEST || process.env.ORBOMI_SYNCTEST)) scheduleSync(LOGIN ? 20000 : 4000);
   setTimeout(startUpdater, LOGIN ? 90000 : 10000);   // the update module loads later, never during sign-in
   setTimeout(prepareHub, LOGIN ? 75000 : 8000);
   setTimeout(startAgents, LOGIN ? 10000 : 1200);
@@ -1785,7 +1827,7 @@ app.whenReady().then(async () => {
   setInterval(themeTick, 60000);
   handleArgv(process.argv);
 });
-app.on("second-instance", (_e, argv) => { if (!handleArgv(argv)) openHub(); });   // clicking Vulqen's icon again opens the app
+app.on("second-instance", (_e, argv) => { if (!handleArgv(argv)) openHub(); });   // clicking Orbomi's icon again opens the app
 app.on("will-quit", () => {
   if ((store.quietMuted || []).length) { Quiet.restoreSync(store.quietMuted); store.quietMuted = []; try { fs.writeFileSync(storeFile(), JSON.stringify(store, null, 2)); } catch (_) {} }
   if (agentSrv) agentSrv.stop();
@@ -1798,7 +1840,7 @@ app.on("will-quit", () => {
 });
 app.on("window-all-closed", () => app.quit());
 
-/* ---------- Self-test of the 0.7 features (VULQEN_TEST07=1 with VULQEN_SELFTEST) ---------- */
+/* ---------- Self-test of the 0.7 features (ORBOMI_TEST07=1 with ORBOMI_SELFTEST) ---------- */
 async function selfTest07(report, { wait, js, shot }) {
   const r = report.v07 = {};
   const post = (p, body, headers = {}) => fetch("http://127.0.0.1:" + agentSrv.info().port + p, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }).then((x) => x.status).catch((e) => "ERR " + e.message);
@@ -1806,14 +1848,14 @@ async function selfTest07(report, { wait, js, shot }) {
   try {
     // agents: Claude Code hook events, Codex notify, a generic command, a refused web request
     r.hookNoToken = await post("/hook/claude", { hook_event_name: "Stop" });
-    r.hookFromPage = await post("/hook/claude", { hook_event_name: "Stop" }, { "X-Vulqen-Token": tok, Origin: "https://evil.example" });
-    r.claudeRun = await post("/hook/claude", { hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: "C:\\code\\shop-api", prompt: "x" }, { "X-Vulqen-Token": tok });
-    await post("/hook/claude", { hook_event_name: "UserPromptSubmit", session_id: "s2", cwd: "C:\\code\\mobile" }, { "X-Vulqen-Token": tok });
-    await post("/hook/claude", { hook_event_name: "Notification", session_id: "s2", cwd: "C:\\code\\mobile", message: "Claude needs your permission to use Bash" }, { "X-Vulqen-Token": tok });
-    await post("/hook/codex", { type: "agent-turn-complete", "thread-id": "t9", cwd: "C:\\code\\api" }, { "X-Vulqen-Token": tok });
-    await post("/event", { id: "run-1", agent: "npm", kind: "run", state: "err", project: "C:/code/web" }, { "X-Vulqen-Token": tok });
+    r.hookFromPage = await post("/hook/claude", { hook_event_name: "Stop" }, { "X-Orbomi-Token": tok, Origin: "https://evil.example" });
+    r.claudeRun = await post("/hook/claude", { hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: "C:\\code\\shop-api", prompt: "x" }, { "X-Orbomi-Token": tok });
+    await post("/hook/claude", { hook_event_name: "UserPromptSubmit", session_id: "s2", cwd: "C:\\code\\mobile" }, { "X-Orbomi-Token": tok });
+    await post("/hook/claude", { hook_event_name: "Notification", session_id: "s2", cwd: "C:\\code\\mobile", message: "Claude needs your permission to use Bash" }, { "X-Orbomi-Token": tok });
+    await post("/hook/codex", { type: "agent-turn-complete", "thread-id": "t9", cwd: "C:\\code\\api" }, { "X-Orbomi-Token": tok });
+    await post("/event", { id: "run-1", agent: "npm", kind: "run", state: "err", project: "C:/code/web" }, { "X-Orbomi-Token": tok });
     await wait(900); await shot("v07-agents-ring");
-    r.ring = await js(`__vulqenTest.info().state + "|" + JSON.stringify(window.__vulqenTest && 1)`);
+    r.ring = await js(`__orbomiTest.info().state + "|" + JSON.stringify(window.__orbomiTest && 1)`);
     r.list = agentSrv.list().map((a) => a.name + ":" + a.state);
     r.extNoOrigin = await fetch("http://127.0.0.1:" + agentSrv.info().port + "/ext/state").then((x) => x.status);
     r.extState = await fetch("http://127.0.0.1:" + agentSrv.info().port + "/ext/state", { headers: { Origin: "chrome-extension://abcdefghijklmnop" } }).then((x) => x.json()).then((j) => ({ v: j.v, sites: j.sites.length, focus: j.focus.mode }));
@@ -1821,7 +1863,7 @@ async function selfTest07(report, { wait, js, shot }) {
     r.claude = agentSrv.connectClaude(); r.codex = agentSrv.connectCodex(); r.cli = await agentSrv.installCli();
     // hub views
     openHub("agents"); await wait(1500); await shot("v07-hub-agents", hub); r.hubAgents = await js(`__hubTest.agents()`, hub);
-    // 0.7.1 conversations: a real Claude Code turn through vulqen-hook.exe, ChatGPT through the extension door, events kept while Vulqen was closed
+    // 0.7.1 conversations: a real Claude Code turn through orbomi-hook.exe, ChatGPT through the extension door, events kept while Orbomi was closed
     const ud = app.getPath("userData"), trf = path.join(ud, "test-transcript.jsonl");
     fs.writeFileSync(trf, [
       { type: "custom-title", customTitle: "Dark mode for the shop" },
@@ -1868,10 +1910,10 @@ async function selfTest07(report, { wait, js, shot }) {
     // music: a copied share text is enough, play/pause from the bar (simulated in tests), music never counts as a distraction
     r.musicSave = saveMusicLink("Listen to Deep Focus on Spotify: https://open.spotify.com/playlist/37i9dQZF1DWZeKCadgRdKQ?si=x");
     r.musicPlay = (await musicToggle()).playing; r.musicPause = (await musicToggle()).playing;
-    await js(`__vulqenTest.bar(true)`); await wait(800); await shot("v072-bar-music");
+    await js(`__orbomiTest.bar(true)`); await wait(800); await shot("v072-bar-music");
     await musicToggle(); await wait(500); await shot("v072-bar-music-playing");
-    r.musicFg = await js(`[__vulqenTest.fg("chrome", "Lofi beats - YouTube Music - Google Chrome"), __vulqenTest.fg("Spotify", "Daft Punk - Around the World"), __vulqenTest.fg("chrome", "Cat compilation - YouTube - Google Chrome")]`);
-    await js(`__vulqenTest.calm()`); await js(`__vulqenTest.bar(false)`); await musicToggle();
+    r.musicFg = await js(`[__orbomiTest.fg("chrome", "Lofi beats - YouTube Music - Google Chrome"), __orbomiTest.fg("Spotify", "Daft Punk - Around the World"), __orbomiTest.fg("chrome", "Cat compilation - YouTube - Google Chrome")]`);
+    await js(`__orbomiTest.calm()`); await js(`__orbomiTest.bar(false)`); await musicToggle();
     const yt = saveMusicLink("https://www.youtube.com/playlist?list=PLfocus42"); r.musicYT = yt && yt.id; r.extAllow = { lists: extState().allowLists, music: extState().allow.includes("music.youtube.com") };
     saveMusicLink("https://open.spotify.com/playlist/37i9dQZF1DWZeKCadgRdKQ");
     openHub("focus"); await wait(1400);
@@ -1879,22 +1921,22 @@ async function selfTest07(report, { wait, js, shot }) {
     r.hubMusic = await js(`__hubTest.music()`, hub); await shot("v072-hub-music", hub);
     openHub("agents"); await wait(900); await js(`(() => { document.querySelector("#conn-claude").scrollIntoView({ block: "center" }); return 1; })()`, hub); await wait(400); await shot("v072-hub-agents", hub);
     // focus + distraction -> the "still want to open this?" screen
-    await js(`__vulqenTest.focus()`); await wait(800);
+    await js(`__orbomiTest.focus()`); await wait(800);
     lastFgObj = null;
-    await js(`__vulqenTest.calm()`); await wait(300);
-    r.dbgBefore = await js(`__vulqenTest.dbg()`); r.mainFocus = focusState.mode;
-    await js(`(() => { window.__vulqenTest.distraction(); return 1; })()`); await wait(2500);
-    r.dbgAfter = await js(`__vulqenTest.dbg()`);
+    await js(`__orbomiTest.calm()`); await wait(300);
+    r.dbgBefore = await js(`__orbomiTest.dbg()`); r.mainFocus = focusState.mode;
+    await js(`(() => { window.__orbomiTest.distraction(); return 1; })()`); await wait(2500);
+    r.dbgAfter = await js(`__orbomiTest.dbg()`);
     r.gateShown = !!(gate && !gate.isDestroyed() && gate.isVisible());
     if (gate) { await shot("v07-gate", gate); r.gateInfo = await js(`__gateTest.info()`, gate); await js(`__gateTest.answer("back")`, gate); await wait(900); }
-    r.afterGate = await js(`__vulqenTest.info().state`);
-    await js(`__vulqenTest.calm()`); await js(`__vulqenTest.stop()`); await wait(600);
+    r.afterGate = await js(`__orbomiTest.info().state`);
+    await js(`__orbomiTest.calm()`); await js(`__orbomiTest.stop()`); await wait(600);
     // active break
-    r.breakMode = await js(`__vulqenTest.breakNow()`); await wait(4800); r.coach = await js(`__vulqenTest.coach()`); await shot("v07-coach");
-    await js(`__vulqenTest.stop()`); await wait(500);
+    r.breakMode = await js(`__orbomiTest.breakNow()`); await wait(4800); r.coach = await js(`__orbomiTest.coach()`); await shot("v07-coach");
+    await js(`__orbomiTest.stop()`); await wait(500);
     // quick add from the shortcut
-    cmd({ type: "quickadd" }); await wait(1800); await shot("v07-quickadd"); r.quickadd = await js(`({ card: __vulqenTest.info().card, focused: document.activeElement && document.activeElement.id })`);
-    await js(`__vulqenTest.bar(false)`); await wait(1200);
+    cmd({ type: "quickadd" }); await wait(1800); await shot("v07-quickadd"); r.quickadd = await js(`({ card: __orbomiTest.info().card, focused: document.activeElement && document.activeElement.id })`);
+    await js(`__orbomiTest.bar(false)`); await wait(1200);
     // the weekly review with a sample week (test data only)
     const now = Date.now(); store.focusLog = []; store.distractLog = [];
     for (let d = 0; d < 6; d++) for (const [h, m] of [[9, 50], [11, 25], [15, 30]]) { const t = new Date(now - d * 864e5); t.setHours(h, 5, 0, 0); store.focusLog.push([t.getTime(), m - d * 2]); }
@@ -1902,14 +1944,14 @@ async function selfTest07(report, { wait, js, shot }) {
     for (const v of ["review", "focus", "behavior", "team", "tasks"]) { openHub(v); await wait(1700); await shot("v07-hub-" + v, hub); if (["focus", "behavior", "tasks"].includes(v)) { await js(`document.getElementById("main").scrollTop = 99999; 1`, hub); await wait(900); await shot("v07-hub-" + v + "-low", hub); } }
     r.review = await js(`__hubTest.review()`, hub); r.quiet = await js(`__hubTest.quiet()`, hub); r.keys = await js(`__hubTest.keys()`, hub); r.team = await js(`__hubTest.team()`, hub); r.ints = await js(`__hubTest.ints()`, hub);
     r.intForm = await js(`__hubTest.openInt("github")`, hub); await wait(500); await shot("v07-hub-int-form", hub);
-    // 0.7.5: the AI agents card on Vulqen, real logos in her bubbles, the ChatGPT setup steps
-    await js(`__vulqenTest.bar(true)`); await wait(900);
-    await js(`__vulqenTest.card("agents")`); await wait(900); await shot("v075-agents-card");
-    r.agentsCard = await js(`__vulqenTest.agentsCard()`);
-    await js(`__vulqenTest.card(null)`); await js(`__vulqenTest.bar(false)`); await wait(1300);
+    // 0.7.5: the AI agents card on Orbomi, real logos in her bubbles, the ChatGPT setup steps
+    await js(`__orbomiTest.bar(true)`); await wait(900);
+    await js(`__orbomiTest.card("agents")`); await wait(900); await shot("v075-agents-card");
+    r.agentsCard = await js(`__orbomiTest.agentsCard()`);
+    await js(`__orbomiTest.card(null)`); await js(`__orbomiTest.bar(false)`); await wait(1300);
     r.bubbles = [];
     for (const [txt, br] of [["Claude Code · shop finished: “Dark mode for the shop”", "claude"], ["Codex · api finished: “Fix the flaky tests”", "codex"], ["I blocked YouTube. Back to it.", "youtube"], ["Music on.", "spotify"]]) {
-      await js(`__vulqenTest.say(${JSON.stringify(txt)}, "${br}")`); await wait(700); await shot("v075-bubble-" + br); r.bubbles.push(await js(`__vulqenTest.bubbleLogo()`));
+      await js(`__orbomiTest.say(${JSON.stringify(txt)}, "${br}")`); await wait(700); await shot("v075-bubble-" + br); r.bubbles.push(await js(`__orbomiTest.bubbleLogo()`));
     }
     openHub("agents"); await wait(1000);
     r.chatSetup = await js(`(() => { document.getElementById("chat-btn").click(); const b = document.getElementById("chat-setup"); b.scrollIntoView({ block: "center" }); return { shown: !b.hidden, steps: b.querySelectorAll(".setup-steps li").length, browsers: b.querySelectorAll(".setup-br .chip").length, btn: document.getElementById("chat-btn").textContent, codex: document.querySelector("#conn-codex .c-st").textContent }; })()`, hub);
@@ -1917,7 +1959,7 @@ async function selfTest07(report, { wait, js, shot }) {
     r.extCopy = await js(`(async () => { const b = document.querySelector('#chat-setup [data-step="folder"]'); b.click(); await new Promise((r) => setTimeout(r, 400)); return b.textContent; })()`, hub);
 
     r.keyErrors = keyErrors;
-    if (process.env.VULQEN_TEAMCODE) {
+    if (process.env.ORBOMI_TEAMCODE) {
       r.team = teamInfo(); r.locked = settings().locked; r.effBlock = settings().block; r.effSites = settings().sites.length;
       openHub("team"); await wait(1500); await shot("v07-hub-team-in", hub); r.teamView = await js(`__hubTest.team()`, hub);
       teamAdd({ focusMin: 25, sessions: 1, h: hourSplit(Date.now() - 25 * 60000, 25) }); teamAdd({ distract: 1, blocked: 1 });
@@ -1927,7 +1969,7 @@ async function selfTest07(report, { wait, js, shot }) {
   } catch (e) { r.error = String(e && e.stack || e); }
 }
 
-/* ---------- Self-test of 0.8.3 (VULQEN_TEST083=1 with VULQEN_SELFTEST, VULQEN_MAILTEST=1): chat assistants, mail and calendar ---------- */
+/* ---------- Self-test of 0.8.3 (ORBOMI_TEST083=1 with ORBOMI_SELFTEST, ORBOMI_MAILTEST=1): chat assistants, mail and calendar ---------- */
 async function selfTest083(report, { wait, js, shot }) {
   const r = report.v083 = {}, H = (c) => js(c, hub);
   try {
@@ -1957,7 +1999,7 @@ async function selfTest083(report, { wait, js, shot }) {
       const t = Date.now();
       mailSrv._inject({ id: "tg", kind: "google", email: "sam@gmail.com", name: "sam@gmail.com", mail: true, cal: true },
         [{ id: "tg:1", acc: "tg", from: "Léa Martin", addr: "lea@example.com", subject: "Slides for Monday", snippet: "Here are the slides, tell me if the third one works for you.", t: t - 5 * 60000, url: "https://mail.google.com/mail/#inbox/1" },
-         { id: "tg:2", acc: "tg", from: "GitHub", addr: "noreply@github.com", subject: "[vulqen] CI passed on main", snippet: "All checks have passed.", t: t - 3600000, url: "https://mail.google.com/mail/#inbox/2" }],
+         { id: "tg:2", acc: "tg", from: "GitHub", addr: "noreply@github.com", subject: "[orbomi] CI passed on main", snippet: "All checks have passed.", t: t - 3600000, url: "https://mail.google.com/mail/#inbox/2" }],
         [{ id: "tg:e1", acc: "tg", cal: "Work", color: "#4285F4", title: "Design review", start: t + 25 * 60000, end: t + 85 * 60000, allDay: false, where: "", join: "https://meet.google.com/abc-defg-hij", url: "" },
          { id: "tg:e2", acc: "tg", cal: "Personal", color: "#7CC2A6", title: "Gym", start: t + 26 * 3600000, end: t + 27 * 3600000, allDay: false, where: "Basic-Fit", join: "", url: "" }]);
       mailSrv._inject({ id: "to", kind: "imap", email: "me@orange.fr", name: "me@orange.fr", mail: true, cal: false },
@@ -1965,7 +2007,7 @@ async function selfTest083(report, { wait, js, shot }) {
       const holidays = "https://calendar.google.com/calendar/ical/fr.french%23holiday%40group.v.calendar.google.com/public/basic.ics";
       const ics = await mailSrv.connectIcs({ url: holidays, name: "Holidays in France" }).catch((e) => ({ error: e.message }));
       r.icsAdded = ics && !ics.error ? ics.accounts.filter((a) => a.kind === "ics").length : ics;
-      const bad = await mailSrv.connectImap({ email: "vulqen.selftest@gmail.com", password: "abcd efgh ijkl mnop" }).catch((e) => ({ error: e.message }));
+      const bad = await mailSrv.connectImap({ email: "orbomi.selftest@gmail.com", password: "abcd efgh ijkl mnop" }).catch((e) => ({ error: e.message }));
       r.imapBadPassword = bad && bad.error;
       const ol = await mailSrv.connectImap({ email: "x@outlook.com", password: "x" }).catch((e) => ({ error: e.message }));
       r.imapOutlook = ol && ol.error;
@@ -1985,7 +2027,7 @@ async function selfTest083(report, { wait, js, shot }) {
     } else r.mail = "not started";
   } catch (e) { r.error = String(e && e.stack || e); }
 }
-/* ---------- Self-test of 0.8.4 (VULQEN_TEST084=1 with VULQEN_SELFTEST, VULQEN_MAILTEST=1): Outlook without sign-in, brand logos, fixed menu, light mascot, QR in the dark ---------- */
+/* ---------- Self-test of 0.8.4 (ORBOMI_TEST084=1 with ORBOMI_SELFTEST, ORBOMI_MAILTEST=1): Outlook without sign-in, brand logos, fixed menu, light mascot, QR in the dark ---------- */
 async function selfTest084(report, { wait, js, shot }) {
   const r = report.v084 = {}, H = (c) => js(c, hub), V = (c) => js(c);
   try {
@@ -2017,14 +2059,14 @@ async function selfTest084(report, { wait, js, shot }) {
     } else r.mail = "not started";
     mailSrvNew = keep;
     // the mascot stays light at night; the app goes dark
-    r.mascotAt22 = await V(`__vulqenTest.theme("time", 22)`);
+    r.mascotAt22 = await V(`__orbomiTest.theme("time", 22)`);
     r.hubAt22 = await H(`__hubTest.theme("time", 22)`);
     await shot("v084-mascot-night");
     // the QR code on a dark app
     openHub("phone"); await H(`__hubTest.go("phone")`); await wait(900);
     r.qr = await H(`(() => { const q = document.getElementById("qr"); q.innerHTML = '<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="white"/><path d="M1 1h3v3H1zM6 1h3v3H6zM1 6h3v3H1zM5 5h1v1H5z" fill="black"/></svg>'; let p = q; while (p) { if (p.hidden) p.hidden = false; p = p.parentElement; } q.scrollIntoView({ block: "center" }); return { path: getComputedStyle(q.querySelector("path")).fill, bg: getComputedStyle(q).backgroundColor, dark: document.documentElement.classList.contains("dark") }; })()`);
     await wait(500); await shot("v084-qr-dark", hub);
-    await H(`__hubTest.theme("time", 10)`); await V(`__vulqenTest.theme("time", 10)`);
+    await H(`__hubTest.theme("time", 10)`); await V(`__orbomiTest.theme("time", 10)`);
     // the menu column never scrolls, at any window height
     const b0 = hub.getBounds(); r.side = {};
     for (const h of [620, 760, 900]) {
@@ -2035,7 +2077,7 @@ async function selfTest084(report, { wait, js, shot }) {
     hub.setBounds(b0);
   } catch (e) { r.error = String(e && e.stack || e); }
 }
-/* ---------- Self-test of 0.8.6 (VULQEN_TEST086=1): the week's distractions, the sidebar, distraction time, the Codex twin ---------- */
+/* ---------- Self-test of 0.8.6 (ORBOMI_TEST086=1): the week's distractions, the sidebar, distraction time, the Codex twin ---------- */
 async function selfTest086(report, { wait, js, shot }) {
   const r = report.v086 = {}, H = (c) => js(c, hub);
   try {
@@ -2055,76 +2097,76 @@ async function selfTest086(report, { wait, js, shot }) {
     r.subnavHidden = await H(`document.getElementById("subnav").hidden`);
     await shot("v086-week", hub);
     await H(`document.getElementById("main").scrollTop = 99999; 1`); await wait(500); await shot("v086-week-dist", hub);
-    for (const v of ["home", "focus", "tasks", "agents", "mail", "vulqen"]) { await H(`__hubTest.go("${v}")`); await wait(500); }
+    for (const v of ["home", "focus", "tasks", "agents", "mail", "orbomi"]) { await H(`__hubTest.go("${v}")`); await wait(500); }
     r.goOk = await H(`document.querySelector(".nav [data-grp].on") && document.querySelector(".nav [data-grp].on").dataset.grp`);
     await shot("v086-settings", hub);
     r.twinTitleNoCodex = agentSrv ? agentSrv._twin("Refactor auth", Date.now(), "run") : null;
   } catch (e) { r.error = String(e && e.stack || e); }
 }
-/* ---------- Self-test of 0.8.5 (VULQEN_TEST085=1 with VULQEN_SELFTEST): one bubble at a time, Allow/Deny in the bubble, quiet kinds,
+/* ---------- Self-test of 0.8.5 (ORBOMI_TEST085=1 with ORBOMI_SELFTEST): one bubble at a time, Allow/Deny in the bubble, quiet kinds,
    quick keys, click / double-click / hold, stepping aside, battery saver, wrap-up with the agents' wait, what is looked at, mail groups ---------- */
 async function selfTest085(report, { wait, js, shot }) {
-  const r = report.v085 = {}, V = (c) => js(c), Q = () => V(`__vulqenTest.queue()`);
+  const r = report.v085 = {}, V = (c) => js(c), Q = () => V(`__orbomiTest.queue()`);
   const box = () => { const b = win.getBounds(), o = offset(layout); return { cx: b.x + o.x + MS / 2, cy: b.y + o.y + MS * 0.47 }; };
   try {
     store.tourDone = true; saveStore();
     if (hub && !hub.isDestroyed()) hub.hide();
     ipcMain.emit("settings:set", {}, { bubbles: true, stepAside: true, batterySaver: false, hush: [], agentBubbles: true });
-    await V(`__vulqenTest.stop()`); await V(`__vulqenTest.qReset()`); await wait(400);
+    await V(`__orbomiTest.stop()`); await V(`__orbomiTest.qReset()`); await wait(400);
     // 5: one bubble, the most urgent first, "+N" for the rest
-    await V(`__vulqenTest.notify({ kind: "mail", key: "mail", text: "New email from Lina: “Signed quote”", ms: 20000, action: { label: "Open", run: () => {} } })`);
-    await V(`__vulqenTest.notify({ kind: "done", key: "ag:x", text: "Codex is done: “refactor auth”", ms: 20000, brand: "codex", tone: "done", action: { label: "Open", run: () => {} } })`);
-    await V(`__vulqenTest.notify({ kind: "wait", key: "ag:y", text: "Claude Code 2 needs you.", ms: 20000, brand: "claude", action: { label: "Open", run: () => {} } })`);
+    await V(`__orbomiTest.notify({ kind: "mail", key: "mail", text: "New email from Lina: “Signed quote”", ms: 20000, action: { label: "Open", run: () => {} } })`);
+    await V(`__orbomiTest.notify({ kind: "done", key: "ag:x", text: "Codex is done: “refactor auth”", ms: 20000, brand: "codex", tone: "done", action: { label: "Open", run: () => {} } })`);
+    await V(`__orbomiTest.notify({ kind: "wait", key: "ag:y", text: "Claude Code 2 needs you.", ms: 20000, brand: "claude", action: { label: "Open", run: () => {} } })`);
     await wait(500); r.q1 = await Q(); await shot("v085-queue");
-    await V(`__vulqenTest.more()`); await wait(700); r.q2 = await Q();
-    await V(`__vulqenTest.expire()`); await wait(900); r.q3 = await Q();
-    await V(`__vulqenTest.qReset()`); await wait(300);
+    await V(`__orbomiTest.more()`); await wait(700); r.q2 = await Q();
+    await V(`__orbomiTest.expire()`); await wait(900); r.q3 = await Q();
+    await V(`__orbomiTest.qReset()`); await wait(300);
     // during a focus: only the urgent ones; the rest when it ends
-    await V(`__vulqenTest.startFocus(25)`); await wait(3400);
-    await V(`__vulqenTest.notify({ kind: "done", key: "ag:z", text: "Claude Code is done.", ms: 8000 })`);
-    await V(`__vulqenTest.notify({ kind: "mail", key: "mail", text: "New email from Bob.", ms: 8000 })`);
+    await V(`__orbomiTest.startFocus(25)`); await wait(3400);
+    await V(`__orbomiTest.notify({ kind: "done", key: "ag:z", text: "Claude Code is done.", ms: 8000 })`);
+    await V(`__orbomiTest.notify({ kind: "mail", key: "mail", text: "New email from Bob.", ms: 8000 })`);
     r.inFocus = await Q();
-    await V(`__vulqenTest.notify({ kind: "wait", key: "ag:w", text: "Codex needs you.", ms: 6000 })`); await wait(400); r.urgentInFocus = await Q();
-    await V(`__vulqenTest.stopNow()`); await wait(700); await V(`__vulqenTest.expire()`); await wait(3400); r.afterFocus = await Q();
-    await V(`__vulqenTest.qReset()`); await wait(300);
+    await V(`__orbomiTest.notify({ kind: "wait", key: "ag:w", text: "Codex needs you.", ms: 6000 })`); await wait(400); r.urgentInFocus = await Q();
+    await V(`__orbomiTest.stopNow()`); await wait(700); await V(`__orbomiTest.expire()`); await wait(3400); r.afterFocus = await Q();
+    await V(`__orbomiTest.qReset()`); await wait(300);
     // 9: a kind left unanswered five times goes quiet; one click brings it back
-    for (let i = 0; i < 5; i++) { await V(`__vulqenTest.notify({ kind: "slot", key: "slot", text: "Hold 10:00-12:00 for a focus?", ms: 20000, action: { label: "Hold it", run: () => {} } })`); await wait(250); await V(`__vulqenTest.expire()`); await wait(250); }
+    for (let i = 0; i < 5; i++) { await V(`__orbomiTest.notify({ kind: "slot", key: "slot", text: "Hold 10:00-12:00 for a focus?", ms: 20000, action: { label: "Hold it", run: () => {} } })`); await wait(250); await V(`__orbomiTest.expire()`); await wait(250); }
     await wait(900); r.hushed = (settings().hush || []).slice(); r.hushBubble = await Q(); await shot("v085-hushed");
-    await V(`__vulqenTest.notify({ kind: "slot", key: "slot", text: "Hold it?", ms: 5000, action: { label: "Hold it", run: () => {} } })`); r.quietCount = (await Q()).quiet;
+    await V(`__orbomiTest.notify({ kind: "slot", key: "slot", text: "Hold it?", ms: 5000, action: { label: "Hold it", run: () => {} } })`); r.quietCount = (await Q()).quiet;
     ipcMain.emit("hush:clear", {}, "slot"); await wait(400); r.hushAfterClear = (settings().hush || []).slice();
-    await V(`__vulqenTest.qReset()`); await wait(300);
+    await V(`__orbomiTest.qReset()`); await wait(300);
     // 11: Allow once / Deny right in the bubble
     cmd({ type: "agent", a: { id: "perm-t", kind: "claude", name: "Claude Code", state: "wait", perm: true, msg: "needs your permission", conv: "perm-c", project: "demo", tag: "C" } });
     await wait(700); r.perm = await Q(); await shot("v085-perm");
-    await V(`__vulqenTest.qReset()`); await wait(300);
+    await V(`__orbomiTest.qReset()`); await wait(300);
     // 4: quick keys
-    r.keys = await V(`__vulqenTest.keys()`); await wait(400); await shot("v085-keys");
-    r.keyF = await V(`__vulqenTest.keyPress("f")`); await wait(3400);
-    await V(`__vulqenTest.keys()`); r.keyF2 = await V(`__vulqenTest.keyPress("F")`); await wait(400);
-    await V(`__vulqenTest.keys()`); r.keyEsc = await V(`__vulqenTest.keyPress("Escape")`);
-    await V(`__vulqenTest.qReset()`); await wait(400);
+    r.keys = await V(`__orbomiTest.keys()`); await wait(400); await shot("v085-keys");
+    r.keyF = await V(`__orbomiTest.keyPress("f")`); await wait(3400);
+    await V(`__orbomiTest.keys()`); r.keyF2 = await V(`__orbomiTest.keyPress("F")`); await wait(400);
+    await V(`__orbomiTest.keys()`); r.keyEsc = await V(`__orbomiTest.keyPress("Escape")`);
+    await V(`__orbomiTest.qReset()`); await wait(400);
     // 3: click = bar, again = closed, double-click = the app, triple-click = sleep; the arc has 3 buttons, Music only with a playlist
-    r.arc = await V(`__vulqenTest.arc()`);
-    ipcMain.emit("settings:set", {}, { arc: ["focus", "tasks", "agents", "music"] }); await wait(500); r.arcMusicNoPlaylist = await V(`__vulqenTest.arc()`);
+    r.arc = await V(`__orbomiTest.arc()`);
+    ipcMain.emit("settings:set", {}, { arc: ["focus", "tasks", "agents", "music"] }); await wait(500); r.arcMusicNoPlaylist = await V(`__orbomiTest.arc()`);
     ipcMain.emit("settings:set", {}, { arc: ["focus", "tasks", "agents"] }); await wait(500);
-    r.click1 = await V(`__vulqenTest.clickSim(1)`); await wait(1200); r.click1b = await V(`__vulqenTest.clickSim(1)`); await wait(1200);
+    r.click1 = await V(`__orbomiTest.clickSim(1)`); await wait(1200); r.click1b = await V(`__orbomiTest.clickSim(1)`); await wait(1200);
     const hubWas = !!(hub && !hub.isDestroyed() && hub.isVisible());
-    r.dbl = await V(`__vulqenTest.clickSim(2)`); await wait(1500); r.dblHub = { before: hubWas, after: !!(hub && !hub.isDestroyed() && hub.isVisible()) };
+    r.dbl = await V(`__orbomiTest.clickSim(2)`); await wait(1500); r.dblHub = { before: hubWas, after: !!(hub && !hub.isDestroyed() && hub.isVisible()) };
     if (hub && !hub.isDestroyed()) hub.hide(); await wait(500);
     // 15: stepping aside, with the cursor and the button driven here (the main process decides)
     resetPosition(); await wait(700);
     let c = box(); const far = { x: c.cx - 600, y: c.cy - 400 }, near = { x: c.cx - (MS * 0.345 + 30), y: c.cy }, on = { x: c.cx, y: c.cy };
     testButton = false; testCursor = far; await wait(300);
     r.asideFar = { aside: ASIDE.on, ignoring };
-    testCursor = near; await wait(700); r.asideNear = { aside: ASIDE.on, ignoring, css: await V(`__vulqenTest.aside()`) }; await shot("v085-aside");
+    testCursor = near; await wait(700); r.asideNear = { aside: ASIDE.on, ignoring, css: await V(`__orbomiTest.aside()`) }; await shot("v085-aside");
     for (let i = 0; i < 3; i++) { testCursor = { x: on.x + (i % 2 ? 60 : -60), y: on.y }; await wait(55); }
     testCursor = { x: on.x + 3, y: on.y }; await wait(52); r.asideCross = { aside: ASIDE.on, ignoring, v: Math.round(ASIDE.v * 100) / 100 };
     testCursor = on; await wait(260); r.asideSettle = { aside: ASIDE.on, ignoring };
-    r.clickAfterAside = await V(`__vulqenTest.clickSim(1)`); await wait(1200); await V(`__vulqenTest.bar(false)`); await wait(1200);
+    r.clickAfterAside = await V(`__orbomiTest.clickSim(1)`); await wait(1200); await V(`__orbomiTest.bar(false)`); await wait(1200);
     // press on her and hold: never let through, she follows
     testCursor = near; await wait(700); testCursor = on; await wait(300);
     testButton = true; await wait(120); r.holdOnHer = { aside: ASIDE.on, ignoring, from: ASIDE.from };
-    r.drag = await V(`__vulqenTest.dragSimMe(60)`); await wait(200); testButton = false; await wait(1200);
+    r.drag = await V(`__orbomiTest.dragSimMe(60)`); await wait(200); testButton = false; await wait(1200);
     resetPosition(); await wait(800); c = box();
     // a drag that started elsewhere crosses her: it goes through, then she comes back
     testCursor = { x: c.cx - (MS * 0.345 + 30), y: c.cy }; await wait(120); testButton = true; await wait(120);
@@ -2136,28 +2178,28 @@ async function selfTest085(report, { wait, js, shot }) {
     ipcMain.emit("settings:set", {}, { stepAside: true }); testCursor = null; testButton = null; await wait(300);
     // 16: battery saver, off by default
     r.saverDefault = DEFAULTS.batterySaver;
-    process.env.VULQEN_BATTERY = "1"; powerSaver = null; powerTick(); await wait(300); r.saverOffOnBattery = await V(`__vulqenTest.saver()`);
-    ipcMain.emit("settings:set", {}, { batterySaver: true }); await wait(400); r.saverOnBattery = await V(`__vulqenTest.saver()`);
-    process.env.VULQEN_BATTERY = "0"; powerTick(); await wait(300); r.saverOnAC = await V(`__vulqenTest.saver()`);
-    delete process.env.VULQEN_BATTERY; ipcMain.emit("settings:set", {}, { batterySaver: false }); await wait(300);
+    process.env.ORBOMI_BATTERY = "1"; powerSaver = null; powerTick(); await wait(300); r.saverOffOnBattery = await V(`__orbomiTest.saver()`);
+    ipcMain.emit("settings:set", {}, { batterySaver: true }); await wait(400); r.saverOnBattery = await V(`__orbomiTest.saver()`);
+    process.env.ORBOMI_BATTERY = "0"; powerTick(); await wait(300); r.saverOnAC = await V(`__orbomiTest.saver()`);
+    delete process.env.ORBOMI_BATTERY; ipcMain.emit("settings:set", {}, { batterySaver: false }); await wait(300);
     // 12: the wrap-up says how long the agents waited
     const d = today(); d.agentWaitMs = 42 * 60000; store.wrapDay = null; saveStore();
     const at = new Date(Date.now() - 60000); ipcMain.emit("settings:set", {}, { wrapAt: String(at.getHours()).padStart(2, "0") + ":" + String(at.getMinutes()).padStart(2, "0") });
-    await V(`__vulqenTest.qReset()`); wrapCheck(new Date()); await wait(700); r.wrap = await Q(); r.dayWait = dayView().agentWait; await shot("v085-wrap");
-    ipcMain.emit("settings:set", {}, { wrapAt: "18:30" }); await V(`__vulqenTest.qReset()`);
+    await V(`__orbomiTest.qReset()`); wrapCheck(new Date()); await wait(700); r.wrap = await Q(); r.dayWait = dayView().agentWait; await shot("v085-wrap");
+    ipcMain.emit("settings:set", {}, { wrapAt: "18:30" }); await V(`__orbomiTest.qReset()`);
     // 7: what the user looks at
-    process.env.VULQEN_LOOKTEST = "1"; const fgWas = lastFgObj;
+    process.env.ORBOMI_LOOKTEST = "1"; const fgWas = lastFgObj;
     lastFgObj = { proc: "WindowsTerminal", title: "✳ Claude Code" }; r.lookTerm = lookingAt({ kind: "claude", project: "api" });
     lastFgObj = { proc: "chrome", title: "ChatGPT - Google Chrome" }; r.lookWeb = lookingAt({ kind: "chatgpt" });
     lastFgObj = { proc: "WINWORD", title: "Report - Word" }; r.lookWord = lookingAt({ kind: "claude", project: "api" });
-    lastFgObj = fgWas; delete process.env.VULQEN_LOOKTEST;
+    lastFgObj = fgWas; delete process.env.ORBOMI_LOOKTEST;
     // 6: away = hidden, asleep or 2 min without input
-    process.env.VULQEN_IDLE = "200"; r.awayIdle = userAway(); process.env.VULQEN_IDLE = "5"; r.awayActive = userAway(); delete process.env.VULQEN_IDLE;
+    process.env.ORBOMI_IDLE = "200"; r.awayIdle = userAway(); process.env.ORBOMI_IDLE = "5"; r.awayActive = userAway(); delete process.env.ORBOMI_IDLE;
     // 8: mail in groups
-    process.env.VULQEN_MAILGAP = "2500"; mailGroupAt = 0; mailPend = [];
+    process.env.ORBOMI_MAILGAP = "2500"; mailGroupAt = 0; mailPend = [];
     mailGroup([{ from: "Ana", subject: "Hi", url: "", kind: "imap" }]); mailGroup([{ from: "Bo", subject: "Lunch", url: "", kind: "imap" }]); mailGroup([{ from: "Cy", subject: "Docs", url: "", kind: "imap" }]);
     r.mailPending = mailPend.length; await wait(3200); r.mailFlushed = { pending: mailPend.length, q: await Q() };
-    delete process.env.VULQEN_MAILGAP; await V(`__vulqenTest.qReset()`);
+    delete process.env.ORBOMI_MAILGAP; await V(`__orbomiTest.qReset()`);
     // 13: what is installed; the migration of old defaults
     r.detect = detectInstalled();
     const keep = store.settings; store.settings = { arc: OLD_ARC.slice(), keys: { ...OLD_KEYS } }; store.mig085 = false; migrate085();
@@ -2165,7 +2207,7 @@ async function selfTest085(report, { wait, js, shot }) {
     r.keysRegistered = { palette: settings().keys.palette, errors: keyErrors };
   } catch (e) { r.error = String(e && e.stack || e); }
 }
-/* ---------- Self-test of 0.8.0 (VULQEN_TEST080=1 with VULQEN_SELFTEST): theme, Next up, Top 3, wrap-up, palette, profiles, arc, chains, slot, day line, rhythm ---------- */
+/* ---------- Self-test of 0.8.0 (ORBOMI_TEST080=1 with ORBOMI_SELFTEST): theme, Next up, Top 3, wrap-up, palette, profiles, arc, chains, slot, day line, rhythm ---------- */
 async function selfTest080(report, { wait, js, shot }) {
   const r = report.v080 = {}, H = (c) => js(c, hub), V = (c) => js(c), day = (h, m = 0) => { const d = new Date(); d.setHours(h, m, 0, 0); return d; };
   const tmr = new Date(); tmr.setDate(tmr.getDate() + 1);
@@ -2186,16 +2228,16 @@ async function selfTest080(report, { wait, js, shot }) {
     await H(`document.getElementById("main").scrollTop = 0; 1`); await shot("v080-home-light", hub);
     // V1 theme: dark, by time of day, back
     ipcMain.emit("settings:set", {}, { theme: "dark" }); await wait(900);
-    r.darkHub = await H(`__hubTest.theme()`); r.darkMascot = await V(`__vulqenTest.theme()`);
+    r.darkHub = await H(`__hubTest.theme()`); r.darkMascot = await V(`__orbomiTest.theme()`);
     await shot("v080-home-dark", hub);
-    for (const v of ["tasks", "focus", "vulqen", "behavior", "agents", "review"]) { await H(`__hubTest.go("${v}")`); await wait(900); await shot("v080-dark-" + v, hub); }
-    await H(`__hubTest.go("vulqen")`); await wait(700); await H(`document.querySelector(".theme-pane").scrollIntoView({ block: "center" }); 1`); await wait(500); await shot("v080-dark-appearance", hub);
-    await V(`__vulqenTest.bar(true)`); await wait(900); await V(`__vulqenTest.card("tasks")`); await wait(800); await shot("v080-mascot-dark-tasks");
-    await V(`__vulqenTest.card("focus")`); await wait(700); await shot("v080-mascot-dark-focus");
-    await V(`__vulqenTest.card(null)`); await V(`__vulqenTest.bar(false)`); await wait(700);
+    for (const v of ["tasks", "focus", "orbomi", "behavior", "agents", "review"]) { await H(`__hubTest.go("${v}")`); await wait(900); await shot("v080-dark-" + v, hub); }
+    await H(`__hubTest.go("orbomi")`); await wait(700); await H(`document.querySelector(".theme-pane").scrollIntoView({ block: "center" }); 1`); await wait(500); await shot("v080-dark-appearance", hub);
+    await V(`__orbomiTest.bar(true)`); await wait(900); await V(`__orbomiTest.card("tasks")`); await wait(800); await shot("v080-mascot-dark-tasks");
+    await V(`__orbomiTest.card("focus")`); await wait(700); await shot("v080-mascot-dark-focus");
+    await V(`__orbomiTest.card(null)`); await V(`__orbomiTest.bar(false)`); await wait(700);
     ipcMain.emit("settings:set", {}, { theme: "time" }); await wait(500);
     r.timeAt22 = await H(`__hubTest.theme(null, 22)`); r.timeAt10 = await H(`__hubTest.theme(null, 10)`); r.timeAt6 = await H(`__hubTest.theme(null, 6)`);
-    r.mascotAt22 = await V(`__vulqenTest.theme(null, 22)`); r.mascotAt10 = await V(`__vulqenTest.theme(null, 10)`);
+    r.mascotAt22 = await V(`__orbomiTest.theme(null, 22)`); r.mascotAt10 = await V(`__orbomiTest.theme(null, 10)`);
     await H(`__hubTest.themeReset()`); ipcMain.emit("settings:set", {}, { theme: "light" }); await wait(600);
     // V3 Next up: Later, Done
     await H(`__hubTest.go("home")`); await wait(700);
@@ -2208,10 +2250,10 @@ async function selfTest080(report, { wait, js, shot }) {
     await H(`__hubTest.keyMove(0, 1)`); await wait(500); r.orderKey = await H(`__hubTest.order()`);
     r.storeOrder = (store.tasks || []).map((t) => t.text);
     await shot("v080-tasks-top3", hub);
-    r.mascotTasks = await V(`__vulqenTest.tasks()`); r.mascotSeps = await V(`__vulqenTest.seps()`);
-    await V(`__vulqenTest.bar(true)`); await wait(900); await V(`__vulqenTest.card("tasks")`); await wait(800);
-    await V(`__vulqenTest.dragSim(2, 0)`); await wait(600); r.mascotDrag = await V(`__vulqenTest.tasks()`); await shot("v080-mascot-top3");
-    await V(`__vulqenTest.card(null)`); await V(`__vulqenTest.bar(false)`); await wait(700);
+    r.mascotTasks = await V(`__orbomiTest.tasks()`); r.mascotSeps = await V(`__orbomiTest.seps()`);
+    await V(`__orbomiTest.bar(true)`); await wait(900); await V(`__orbomiTest.card("tasks")`); await wait(800);
+    await V(`__orbomiTest.dragSim(2, 0)`); await wait(600); r.mascotDrag = await V(`__orbomiTest.tasks()`); await shot("v080-mascot-top3");
+    await V(`__orbomiTest.card(null)`); await V(`__orbomiTest.bar(false)`); await wait(700);
     r.hubAfterMascotDrag = await H(`__hubTest.order()`);
     // A1 palette
     r.ctrlK = await H(`__hubTest.ctrlK()`); await wait(300); await shot("v080-palette", hub);
@@ -2227,44 +2269,44 @@ async function selfTest080(report, { wait, js, shot }) {
     ipcMain.emit("settings:set", {}, { confetti: false, throwing: true }); await wait(400); r.profCustom = await H(`__hubTest.profileNow()`);
     ipcMain.emit("settings:set", {}, { confetti: true }); await H(`__hubTest.profile("coach")`);
     // M5 arc
-    await H(`__hubTest.go("vulqen")`); await wait(700);
+    await H(`__hubTest.go("orbomi")`); await wait(700);
     r.arc1 = await H(`__hubTest.arcToggle("music")`); r.arc2 = await H(`__hubTest.arcToggle("brk")`); r.arc3 = await H(`__hubTest.arcToggle("week")`); r.arcState = await H(`__hubTest.arcState()`);
-    await wait(600); await shot("v080-look", hub); r.arcMascot = await V(`__vulqenTest.arc()`);
-    await V(`__vulqenTest.bar(true)`); await wait(1000); await shot("v080-arc-custom"); r.arcBrk = await V(`__vulqenTest.arcClick("brk")`); await wait(500); r.arcBrkState = focusState.mode;
-    await V(`__vulqenTest.stopNow()`); await V(`__vulqenTest.bar(false)`); await wait(600);
+    await wait(600); await shot("v080-look", hub); r.arcMascot = await V(`__orbomiTest.arc()`);
+    await V(`__orbomiTest.bar(true)`); await wait(1000); await shot("v080-arc-custom"); r.arcBrk = await V(`__orbomiTest.arcClick("brk")`); await wait(500); r.arcBrkState = focusState.mode;
+    await V(`__orbomiTest.stopNow()`); await V(`__orbomiTest.bar(false)`); await wait(600);
     r.arcSettings = settings().arc;
     // F5 chains
     await H(`__hubTest.go("focus")`); await wait(600); r.chainHub = await H(`__hubTest.chain(3)`); await shot("v080-chain", hub);
-    await V(`__vulqenTest.startFocus(25)`); await wait(300); r.chain1 = await V(`__vulqenTest.chain()`); r.chainFS = focusState.chain;
-    r.chainEnd1 = await V(`__vulqenTest.finishNow()`); r.chainBrk = await V(`__vulqenTest.chain()`);
+    await V(`__orbomiTest.startFocus(25)`); await wait(300); r.chain1 = await V(`__orbomiTest.chain()`); r.chainFS = focusState.chain;
+    r.chainEnd1 = await V(`__orbomiTest.finishNow()`); r.chainBrk = await V(`__orbomiTest.chain()`);
     await wait(400); r.hubNowTitle = await H(`document.getElementById("now-title").textContent`);
-    r.chainSkip = await V(`__vulqenTest.stopNow()`); r.chain2 = await V(`__vulqenTest.chain()`);
-    await V(`__vulqenTest.finishNow()`); r.chainEnd2 = await V(`__vulqenTest.finishNow()`); r.chain3 = await V(`__vulqenTest.chain()`);
-    r.chainEnd3 = await V(`__vulqenTest.finishNow()`); r.chainLong = await V(`__vulqenTest.chain()`);
-    await V(`__vulqenTest.stopNow()`); await wait(400);
+    r.chainSkip = await V(`__orbomiTest.stopNow()`); r.chain2 = await V(`__orbomiTest.chain()`);
+    await V(`__orbomiTest.finishNow()`); r.chainEnd2 = await V(`__orbomiTest.finishNow()`); r.chain3 = await V(`__orbomiTest.chain()`);
+    r.chainEnd3 = await V(`__orbomiTest.finishNow()`); r.chainLong = await V(`__orbomiTest.chain()`);
+    await V(`__orbomiTest.stopNow()`); await wait(400);
     ipcMain.emit("settings:set", {}, { chain: 1 });
     r.breakLog = (store.breakLog || []).length;
     // A3 the day line, after those sessions
     await H(`__hubTest.go("home")`); await wait(400); await H(`__hubTest.loadDay()`); await wait(900); r.day2 = await H(`__hubTest.day()`);
     await H(`document.getElementById("day-pane").scrollIntoView({ block: "center" }); 1`); await wait(400); await shot("v080-day", hub);
     // F4 best slot: offered in the morning, held, a word before, then the focus
-    slotCheck(day(7, 0)); await wait(900); r.slotBubble = await V(`__vulqenTest.bubble()`); await shot("v080-slot-bubble");
-    r.slotHoldClick = await V(`__vulqenTest.bubbleAct()`); await wait(700); r.slotHold = store.slotHold && { from: store.slotHold.from, to: store.slotHold.to };
+    slotCheck(day(7, 0)); await wait(900); r.slotBubble = await V(`__orbomiTest.bubble()`); await shot("v080-slot-bubble");
+    r.slotHoldClick = await V(`__orbomiTest.bubbleAct()`); await wait(700); r.slotHold = store.slotHold && { from: store.slotHold.from, to: store.slotHold.to };
     await H(`__hubTest.go("home")`); await wait(600); r.slotNext = await H(`__hubTest.next()`); await shot("v080-slot-held", hub);
     const at = store.slotHold ? store.slotHold.at : 0;
-    slotCheck(new Date(at - 4 * 60000)); await wait(500); r.slotWarn = await V(`__vulqenTest.bubble()`);
+    slotCheck(new Date(at - 4 * 60000)); await wait(500); r.slotWarn = await V(`__orbomiTest.bubble()`);
     slotCheck(new Date(at + 60000)); await wait(800); r.slotStarted = { mode: focusState.mode, started: !!(store.slotHold && store.slotHold.started) };
-    await V(`__vulqenTest.stopNow()`); await wait(400);
+    await V(`__orbomiTest.stopNow()`); await wait(400);
     slotCheck(day(7, 5)); r.slotOnce = store.slotOffer === dayKey();
     // T3 evening wrap-up
-    wrapCheck(day(18, 45)); await wait(900); r.wrapBubble = await V(`__vulqenTest.bubble()`); await shot("v080-wrap-bubble");
-    await V(`__vulqenTest.bubbleAct()`); await wait(1500); r.wrap = await H(`__hubTest.wrapOpen()`); await shot("v080-wrap", hub);
+    wrapCheck(day(18, 45)); await wait(900); r.wrapBubble = await V(`__orbomiTest.bubble()`); await shot("v080-wrap-bubble");
+    await V(`__orbomiTest.bubbleAct()`); await wait(1500); r.wrap = await H(`__hubTest.wrapOpen()`); await shot("v080-wrap", hub);
     await H(`__hubTest.wrapPick(1, "drop")`); await H(`__hubTest.wrapPick(2, "keep")`);
     r.wrapGo = await H(`__hubTest.wrapGo()`); await wait(900); r.wrapStore = (store.tasks || []).map((t) => t.text + (t.day ? " @" + t.day : "") + (t.done ? " ✓" : ""));
     r.wrapTwice = (wrapCheck(day(19, 0)), store.wrapDay === dayKey());
     await H(`__hubTest.go("tasks")`); await wait(700); r.laterAfterWrap = await H(`__hubTest.later()`); await shot("v080-tasks-tomorrow", hub);
     // M4 rhythm: what she picks at each hour
-    r.rhythm = { h8: await V(`__vulqenTest.rhythm(8)`), h21: await V(`__vulqenTest.rhythm(21)`), h2: await V(`__vulqenTest.rhythm(2)`), h14: await V(`__vulqenTest.rhythm(14)`) };
+    r.rhythm = { h8: await V(`__orbomiTest.rhythm(8)`), h21: await V(`__orbomiTest.rhythm(21)`), h2: await V(`__orbomiTest.rhythm(2)`), h14: await V(`__orbomiTest.rhythm(14)`) };
     // V4: she looks at the tab; pages slide from the side of the tab
     await H(`__hubTest.go("home")`); await wait(300); await H(`__hubTest.go("phone")`); r.lookPhone = await H(`__hubTest.look()`); await H(`__hubTest.go("focus")`); r.lookFocus = await H(`__hubTest.look()`);
     // the sync document carries the order and the day
@@ -2272,11 +2314,11 @@ async function selfTest080(report, { wait, js, shot }) {
   } catch (e) { r.error = String(e && e.stack || e); }
 }
 
-/* ---------- Self-test of 0.7.8 (VULQEN_TEST078=1 with VULQEN_SELFTEST): the board, the sheet, Allow once / Deny, the label, the badge ---------- */
+/* ---------- Self-test of 0.7.8 (ORBOMI_TEST078=1 with ORBOMI_SELFTEST): the board, the sheet, Allow once / Deny, the label, the badge ---------- */
 async function selfTest078(report, { wait, js, shot }) {
   const r = report.v078 = {}, tok = agentSrv._test.token(), url = (p) => "http://127.0.0.1:" + agentSrv.info().port + p;
-  const post = (p, body) => fetch(url(p), { method: "POST", headers: { "Content-Type": "application/json", "X-Vulqen-Token": tok }, body: JSON.stringify(body) }).then((x) => x.status).catch((e) => "ERR " + e.message);
-  const ask = (sid, cwd, tool, input) => { const t0 = Date.now(); return fetch(url("/hook/claude-perm"), { method: "POST", headers: { "Content-Type": "application/json", "X-Vulqen-Token": tok }, body: JSON.stringify({ hook_event_name: "PermissionRequest", session_id: sid, cwd, tool_name: tool, tool_input: input }) }).then(async (x) => ({ status: x.status, body: x.status === 200 ? await x.json() : null, ms: Date.now() - t0 })).catch((e) => ({ err: e.message })); };
+  const post = (p, body) => fetch(url(p), { method: "POST", headers: { "Content-Type": "application/json", "X-Orbomi-Token": tok }, body: JSON.stringify(body) }).then((x) => x.status).catch((e) => "ERR " + e.message);
+  const ask = (sid, cwd, tool, input) => { const t0 = Date.now(); return fetch(url("/hook/claude-perm"), { method: "POST", headers: { "Content-Type": "application/json", "X-Orbomi-Token": tok }, body: JSON.stringify({ hook_event_name: "PermissionRequest", session_id: sid, cwd, tool_name: tool, tool_input: input }) }).then(async (x) => ({ status: x.status, body: x.status === 200 ? await x.json() : null, ms: Date.now() - t0 })).catch((e) => ({ err: e.message })); };
   const conv = (id) => agentSrv.convList().find((c) => c.id === id) || {};
   const onDisk = () => { const ud = app.getPath("userData"), hit = []; for (const f of fs.readdirSync(ud)) { const p = path.join(ud, f); try { if (fs.statSync(p).isFile() && /left-pad|git push|\.env|example\.com/.test(fs.readFileSync(p, "utf8"))) hit.push(f); } catch (_) {} } return hit; };
   try {
@@ -2297,22 +2339,22 @@ async function selfTest078(report, { wait, js, shot }) {
     await post("/event", { id: "cx-1", agent: "Codex", kind: "codex", state: "run", project: "C:/code/api" });
     await post("/event", { id: "gp-1", agent: "ChatGPT", kind: "chatgpt", state: "run" });
     await wait(1400); await shot("v0710-brands"); r.marks = agentSrv.list().map((a) => a.id + "=" + a.tag + "#" + a.n);
-    r.drift = await js(`(() => { const a = __vulqenTest.sats(); return new Promise((ok) => setTimeout(() => { const b = __vulqenTest.sats(); ok(a.map((p) => { const q = b.find((x) => x.id === p.id); return q ? Math.round(Math.hypot(q.x - p.x, q.y - p.y)) : -1; })); }, 3000)); })()`);
+    r.drift = await js(`(() => { const a = __orbomiTest.sats(); return new Promise((ok) => setTimeout(() => { const b = __orbomiTest.sats(); ok(a.map((p) => { const q = b.find((x) => x.id === p.id); return q ? Math.round(Math.hypot(q.x - p.x, q.y - p.y)) : -1; })); }, 3000)); })()`);
     // 0.7.9: more agents than the ring holds: seven planets and a grey "+N"
     for (const k of ["m1", "m2", "m3", "m4"]) await post("/hook/claude", { hook_event_name: "UserPromptSubmit", session_id: k, cwd: "C:\code\many", prompt: "more " + k });
     await wait(1400); await shot("v079-ring-more");
-    r.satsMore = (await js(`__vulqenTest.sats()`)).map((p) => p.id);
-    r.moreLabel = await js(`__vulqenTest.satPoint("#more")`); await wait(300); await shot("v079-more-label"); await js(`__vulqenTest.satOff()`);
+    r.satsMore = (await js(`__orbomiTest.sats()`)).map((p) => p.id);
+    r.moreLabel = await js(`__orbomiTest.satPoint("#more")`); await wait(300); await shot("v079-more-label"); await js(`__orbomiTest.satOff()`);
     for (const k of ["claude:m1", "claude:m2", "claude:m3", "claude:m4", "cx-1", "gp-1"]) await post("/event", { id: k, state: "end" });
-    await wait(900); r.afterMore = (await js(`__vulqenTest.sats()`)).map((p) => p.id);
+    await wait(900); r.afterMore = (await js(`__orbomiTest.sats()`)).map((p) => p.id);
     await shot("v078-ring");
-    r.sats = await js(`__vulqenTest.sats()`);
-    r.label = await js(`__vulqenTest.satPoint("claude:b-perm")`); await wait(350); await shot("v078-sat-label");
-    await js(`__vulqenTest.satOff()`);
+    r.sats = await js(`__orbomiTest.sats()`);
+    r.label = await js(`__orbomiTest.satPoint("claude:b-perm")`); await wait(350); await shot("v078-sat-label");
+    await js(`__orbomiTest.satOff()`);
     r.badge = { key: badgeKey, desc: badgeDesc(), trayImg: !!(tray && !tray.isDestroyed()) };
-    await js(`__vulqenTest.bar(true)`); await wait(800); await js(`__vulqenTest.card("agents")`); await wait(900); await shot("v078-card-perm");
-    r.sections = await js(`__vulqenTest.sections()`); r.permRows = await js(`__vulqenTest.permRows()`); r.card = await js(`__vulqenTest.agentsCard()`);
-    await js(`__vulqenTest.card(null)`); await js(`__vulqenTest.bar(false)`); await wait(900);
+    await js(`__orbomiTest.bar(true)`); await wait(800); await js(`__orbomiTest.card("agents")`); await wait(900); await shot("v078-card-perm");
+    r.sections = await js(`__orbomiTest.sections()`); r.permRows = await js(`__orbomiTest.permRows()`); r.card = await js(`__orbomiTest.agentsCard()`);
+    await js(`__orbomiTest.card(null)`); await js(`__orbomiTest.bar(false)`); await wait(900);
     openConv("claude:b-perm"); await wait(1600);
     r.hubBoard = await js(`__hubTest.agents()`, hub); r.board = await js(`__hubTest.board()`, hub);
     await js(`document.getElementById("main").scrollTop = 0; 1`, hub); await wait(300); await shot("v078-hub-board", hub);
@@ -2322,17 +2364,17 @@ async function selfTest078(report, { wait, js, shot }) {
     r.allow = await p1; await wait(700);
     r.afterAllow = conv("claude:b-perm").state + "|" + !!conv("claude:b-perm").perm;
     const p2 = ask("b-perm", "C:\\code\\shop", "Write", { file_path: "C:\\code\\shop\\.env" }); await wait(800);
-    await js(`__vulqenTest.bar(true)`); await wait(700); await js(`__vulqenTest.card("agents")`); await wait(800);
-    r.permRows2 = await js(`__vulqenTest.permRows()`);
+    await js(`__orbomiTest.bar(true)`); await wait(700); await js(`__orbomiTest.card("agents")`); await wait(800);
+    r.permRows2 = await js(`__orbomiTest.permRows()`);
     r.denyBtn = await js(`(() => { const b = [...document.querySelectorAll("#ag-list .perm button")].find((x) => /Deny/.test(x.textContent)); if (b) b.click(); return !!b; })()`);
     r.deny = await p2;
-    await js(`__vulqenTest.card(null)`); await js(`__vulqenTest.bar(false)`); await wait(600);
+    await js(`__orbomiTest.card(null)`); await js(`__orbomiTest.bar(false)`); await wait(600);
     const p3 = ask("b-perm", "C:\\code\\shop", "Bash", { command: "git push" }); await wait(600);
     await post("/hook/claude", { hook_event_name: "PostToolUse", session_id: "b-perm", cwd: "C:\\code\\shop", tool_name: "Bash", tool_input: { command: "git push" } });
     r.answeredThere = await p3;
-    process.env.VULQEN_PERMFG = "1"; lastFgObj = { proc: "WindowsTerminal", title: "pwsh" };
+    process.env.ORBOMI_PERMFG = "1"; lastFgObj = { proc: "WindowsTerminal", title: "pwsh" };
     r.atWindow = await ask("b-perm", "C:\\code\\shop", "Bash", { command: "ls" });
-    delete process.env.VULQEN_PERMFG; lastFgObj = { proc: "WINWORD", title: "Report - Word" };
+    delete process.env.ORBOMI_PERMFG; lastFgObj = { proc: "WINWORD", title: "Report - Word" };
     ipcMain.emit("settings:set", {}, { agentPerms: false }); r.off = await ask("b-perm", "C:\\code\\shop", "Bash", { command: "ls" }); ipcMain.emit("settings:set", {}, { agentPerms: true });
     const p4 = ask("b-perm", "C:\\code\\shop", "WebFetch", { url: "https://example.com/a" }); await wait(500);
     await post("/hook/claude", { hook_event_name: "Stop", session_id: "b-perm", cwd: "C:\\code\\shop" });
@@ -2342,11 +2384,11 @@ async function selfTest078(report, { wait, js, shot }) {
     await js(`__hubTest.view("board")`, hub); r.sheetDone = await js(`__hubTest.select("claude:b-done")`, hub); r.sheet2 = await js(`__hubTest.sheet()`, hub);
     await js(`document.getElementById("cv-sheet").scrollIntoView({ block: "center" }); 1`, hub); await wait(500); await shot("v078-hub-sheet-done", hub);
     r.badgeEnd = badgeDesc();
-    if (process.env.VULQEN_CLAUDE_DIR) { r.claudeConnect = agentSrv.connectClaude(); const j = JSON.parse(fs.readFileSync(path.join(process.env.VULQEN_CLAUDE_DIR, "settings.json"), "utf8")); r.permHook = ((j.hooks.PermissionRequest || [])[0] || {}).hooks; }
+    if (process.env.ORBOMI_CLAUDE_DIR) { r.claudeConnect = agentSrv.connectClaude(); const j = JSON.parse(fs.readFileSync(path.join(process.env.ORBOMI_CLAUDE_DIR, "settings.json"), "utf8")); r.permHook = ((j.hooks.PermissionRequest || [])[0] || {}).hooks; }
   } catch (e) { r.error = String(e && e.stack || e); }
 }
 
-/* ---------- Arc bar check (VULQEN_ARCTEST=1 with VULQEN_SELFTEST): each corner of the screen, three sizes ---------- */
+/* ---------- Arc bar check (ORBOMI_ARCTEST=1 with ORBOMI_SELFTEST): each corner of the screen, three sizes ---------- */
 async function arcTest(out, { wait, js, shot }) {
   const r = { corners: {} }, wa = screen.getPrimaryDisplay().workArea;
   const at = (c) => ({ x: c.includes("l") ? wa.x + 14 : wa.x + wa.width - MS - 14, y: c.includes("t") ? wa.y + 4 : wa.y + wa.height - MS - 4 });
@@ -2356,36 +2398,36 @@ async function arcTest(out, { wait, js, shot }) {
     for (const c of corners) {
       M = at(c); clampM(); place(); store.M = M; await wait(700);
       const name = c + "-" + size, before = { ...M };
-      const t0 = Date.now(); await js(`__vulqenTest.bar(true)`);
+      const t0 = Date.now(); await js(`__orbomiTest.bar(true)`);
       if (size === 96) await film("open-" + name, 900, 45);
-      for (let i = 0; i < 60 && (await js(`__vulqenTest.barState()`)) !== "open"; i++) await wait(20);
+      for (let i = 0; i < 60 && (await js(`__orbomiTest.barState()`)) !== "open"; i++) await wait(20);
       const openMs = Date.now() - t0;
       await wait(250); await shot("arc-" + name);
-      const st = await js(`__vulqenTest.arcInfo()`);
+      const st = await js(`__orbomiTest.arcInfo()`);
       const btns = await js(`[...document.querySelectorAll("#bar [data-act]:not([hidden])")].map((b) => { const q = b.getBoundingClientRect(); return [Math.round(q.left + q.width / 2), Math.round(q.top + q.height / 2)]; })`);
       if (c === "br" && size === 96) {
         // a second click on an option's button closes that option (real clicks, not script calls)
-        const click = async (k) => { win.webContents.sendInputEvent({ type: "mouseMove", x: btns[k][0], y: btns[k][1] }); win.webContents.sendInputEvent({ type: "mouseDown", x: btns[k][0], y: btns[k][1], button: "left", clickCount: 1 }); await wait(40); win.webContents.sendInputEvent({ type: "mouseUp", x: btns[k][0], y: btns[k][1], button: "left", clickCount: 1 }); await wait(700); return js(`__vulqenTest.info().card`); };
+        const click = async (k) => { win.webContents.sendInputEvent({ type: "mouseMove", x: btns[k][0], y: btns[k][1] }); win.webContents.sendInputEvent({ type: "mouseDown", x: btns[k][0], y: btns[k][1], button: "left", clickCount: 1 }); await wait(40); win.webContents.sendInputEvent({ type: "mouseUp", x: btns[k][0], y: btns[k][1], button: "left", clickCount: 1 }); await wait(700); return js(`__orbomiTest.info().card`); };
         r.toggle = [];
         for (const k of [0, 0, 1, 1, 2, 2, 0, 1, 1]) r.toggle.push(k + ":" + (await click(k)));
-        r.barStillOpen = await js(`__vulqenTest.info().bar ? true : false`);
+        r.barStillOpen = await js(`__orbomiTest.info().bar ? true : false`);
         for (let k = 0; k < btns.length; k++) { win.webContents.sendInputEvent({ type: "mouseMove", x: btns[k][0], y: btns[k][1] }); await wait(380); await shot("arc-hover-" + k); }
         win.webContents.sendInputEvent({ type: "mouseMove", x: 2, y: 2 }); await wait(700);
         // 0.8.8: a slow sweep along the buttons, then out of the bar: the pill glides, leans, then fades without stopping dead
         r.sweep = []; const t0s = Date.now();
-        for (let i = 0; i <= 30; i++) { const q = await js(`__vulqenTest.arcPoint(${0.04 + 0.92 * i / 30})`); win.webContents.sendInputEvent({ type: "mouseMove", x: q[0], y: q[1] }); await wait(25); r.sweep.push({ t: Date.now() - t0s, ...(await js(`__vulqenTest.hovState()`)) }); if (i === 15) await shot("hover-sweep-mid"); }
+        for (let i = 0; i <= 30; i++) { const q = await js(`__orbomiTest.arcPoint(${0.04 + 0.92 * i / 30})`); win.webContents.sendInputEvent({ type: "mouseMove", x: q[0], y: q[1] }); await wait(25); r.sweep.push({ t: Date.now() - t0s, ...(await js(`__orbomiTest.hovState()`)) }); if (i === 15) await shot("hover-sweep-mid"); }
         win.webContents.sendInputEvent({ type: "mouseMove", x: 2, y: 2 }); r.leaveAt = Date.now() - t0s;
-        for (let i = 0; i < 30; i++) { await wait(25); r.sweep.push({ t: Date.now() - t0s, ...(await js(`__vulqenTest.hovState()`)) }); if (i === 4) await shot("hover-leave-100ms"); }
-        // the App button (default bar since 0.8.8) opens the Vulqen app with a real click
-        const ka = await js(`__vulqenTest.arc().indexOf("app")`);
-        if (ka >= 0) { await js(`__vulqenTest.bar(true)`); await wait(900); const q = btns[ka]; win.webContents.sendInputEvent({ type: "mouseDown", x: q[0], y: q[1], button: "left", clickCount: 1 }); await wait(40); win.webContents.sendInputEvent({ type: "mouseUp", x: q[0], y: q[1], button: "left", clickCount: 1 }); await wait(1500); r.appOpensHub = !!(hub && !hub.isDestroyed() && hub.isVisible()); if (hub && !hub.isDestroyed()) hub.hide(); await js(`__vulqenTest.bar(true)`); await wait(600); }
+        for (let i = 0; i < 30; i++) { await wait(25); r.sweep.push({ t: Date.now() - t0s, ...(await js(`__orbomiTest.hovState()`)) }); if (i === 4) await shot("hover-leave-100ms"); }
+        // the App button (default bar since 0.8.8) opens the Orbomi app with a real click
+        const ka = await js(`__orbomiTest.arc().indexOf("app")`);
+        if (ka >= 0) { await js(`__orbomiTest.bar(true)`); await wait(900); const q = btns[ka]; win.webContents.sendInputEvent({ type: "mouseDown", x: q[0], y: q[1], button: "left", clickCount: 1 }); await wait(40); win.webContents.sendInputEvent({ type: "mouseUp", x: q[0], y: q[1], button: "left", clickCount: 1 }); await wait(1500); r.appOpensHub = !!(hub && !hub.isDestroyed() && hub.isVisible()); if (hub && !hub.isDestroyed()) hub.hide(); await js(`__orbomiTest.bar(true)`); await wait(600); }
       }
-      await js(`__vulqenTest.card("tasks")`); await wait(700); await shot("arc-card-" + name);
+      await js(`__orbomiTest.card("tasks")`); await wait(700); await shot("arc-card-" + name);
       const card = await js(`(() => { const e = document.getElementById("card-tasks").getBoundingClientRect(), b = document.getElementById("bar").getBoundingClientRect(); return { card: [Math.round(e.left), Math.round(e.top), Math.round(e.right), Math.round(e.bottom)], bar: [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)] }; })()`);
       const wb = win.getBounds(), onScreen = (x, y) => x >= wa.x && x <= wa.x + wa.width && y >= wa.y && y <= wa.y + wa.height;
       const inside = [card.card, card.bar].every((q) => onScreen(wb.x + q[0], wb.y + q[1]) && onScreen(wb.x + q[2], wb.y + q[3]));
-      await js(`__vulqenTest.card(null)`); await wait(300);
-      await js(`__vulqenTest.bar(false)`);
+      await js(`__orbomiTest.card(null)`); await wait(300);
+      await js(`__orbomiTest.bar(false)`);
       if (size === 96 && c === "br") await film("close-" + name, 1100, 60); else await wait(1200);
       r.corners[name] = { layout: { ...layout }, moved: { dx: M.x - before.x, dy: M.y - before.y }, openMs, arc: st, inside, card: card.card, bar: card.bar };
     }
@@ -2401,9 +2443,9 @@ async function arcTest(out, { wait, js, shot }) {
   fs.writeFileSync(path.join(out, "arc-report.json"), JSON.stringify(r, null, 1));
 }
 
-/* ---------- Self-test (VULQEN_SELFTEST=1, captures in VULQEN_SHOTS) ---------- */
+/* ---------- Self-test (ORBOMI_SELFTEST=1, captures in ORBOMI_SHOTS) ---------- */
 async function runSelfTest(first) {
-  const out = process.env.VULQEN_SHOTS || path.join(app.getPath("temp"), "vulqen-shots");
+  const out = process.env.ORBOMI_SHOTS || path.join(app.getPath("temp"), "orbomi-shots");
   fs.mkdirSync(out, { recursive: true });
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const js = (code, w = win) => w.webContents.executeJavaScript(code);
@@ -2415,10 +2457,10 @@ async function runSelfTest(first) {
       if (splash && !splash.isDestroyed()) { await wait(900); await shot("splash-1", splash); await wait(1300); await shot("splash-2", splash); await wait(1200); await shot("splash-3", splash); }
       // the tour on the desktop
       await new Promise((r) => (mascotReady ? r() : win.once("ready-to-show", r)));
-      for (let i = 0; i < 80 && !(await js("__vulqenTest.tourStep()")); i++) await wait(100);
+      for (let i = 0; i < 80 && !(await js("__orbomiTest.tourStep()")); i++) await wait(100);
       report.tour = [];
-      for (let k = 1; k <= 4; k++) { await wait(k === 2 ? 2600 : 1200); await shot("tour-" + k); report.tour.push(await js("__vulqenTest.tourStep()")); if (k < 4) await js("__vulqenTest.tourNext()"); }
-      await js("__vulqenTest.tourNext(true)");   // last step: "Set me up" opens the app on its welcome
+      for (let k = 1; k <= 4; k++) { await wait(k === 2 ? 2600 : 1200); await shot("tour-" + k); report.tour.push(await js("__orbomiTest.tourStep()")); if (k < 4) await js("__orbomiTest.tourNext()"); }
+      await js("__orbomiTest.tourNext(true)");   // last step: "Set me up" opens the app on its welcome
       for (let i = 0; i < 120 && !(hub && hub.isVisible()); i++) await wait(100);
       await wait(1500);
       report.tourDone = !!store.tourDone;
@@ -2427,43 +2469,43 @@ async function runSelfTest(first) {
       await new Promise((r) => (mascotReady ? r() : win.once("ready-to-show", r)));
     }
     await wait(2000);
-    if (process.env.VULQEN_ARCTEST) { await arcTest(out, { wait, js, shot }); app.quit(); return; }
+    if (process.env.ORBOMI_ARCTEST) { await arcTest(out, { wait, js, shot }); app.quit(); return; }
     report.start = { bounds: win.getBounds(), MS, layout };
     await shot("mascot-idle");
-    for (const s of ["focus", "fait", "colere", "pause"]) { await js(`__vulqenTest.setState("${s}")`); await wait(1400); await shot("state-" + s); }
-    await js(`__vulqenTest.setState(null)`);
-    // the bar, filmed: big Vulqen so the detachment can be checked frame by frame
+    for (const s of ["focus", "fait", "colere", "pause"]) { await js(`__orbomiTest.setState("${s}")`); await wait(1400); await shot("state-" + s); }
+    await js(`__orbomiTest.setState(null)`);
+    // the bar, filmed: big Orbomi so the detachment can be checked frame by frame
     ipcMain.emit("settings:set", {}, { size: 200 }); await wait(1500);
     await shot("zoom-idle");
-    for (const s of ["focus", "fait"]) { await js(`__vulqenTest.setState("${s}")`); await wait(1400); await shot("zoom-" + s); }
-    await js(`__vulqenTest.setState(null)`); await wait(900);
+    for (const s of ["focus", "fait"]) { await js(`__orbomiTest.setState("${s}")`); await wait(1400); await shot("zoom-" + s); }
+    await js(`__orbomiTest.setState(null)`); await wait(900);
     const film = async (name, total, step) => { const t0 = Date.now(); let k = 0; while (Date.now() - t0 < total) { await shot(name + "-" + String(k++).padStart(2, "0") + "-" + (Date.now() - t0)); await wait(step); } };
-    report.openAt = Date.now(); await js(`__vulqenTest.bar(true)`); await film("open", 1900, 40);
-    await wait(500); await shot("zoom-bar-open"); report.barZoom = await js(`__vulqenTest.info()`);
-    await js(`__vulqenTest.bar(false)`); await film("close", 1400, 40);
+    report.openAt = Date.now(); await js(`__orbomiTest.bar(true)`); await film("open", 1900, 40);
+    await wait(500); await shot("zoom-bar-open"); report.barZoom = await js(`__orbomiTest.info()`);
+    await js(`__orbomiTest.bar(false)`); await film("close", 1400, 40);
     ipcMain.emit("settings:set", {}, { size: 96 }); await wait(1200);
-    await js(`__vulqenTest.bar(true)`); await wait(1800); await shot("bar-open");
+    await js(`__orbomiTest.bar(true)`); await wait(1800); await shot("bar-open");
     // hover: the pill slides from service to service, each icon moves
     const btns = await js(`[...document.querySelectorAll("#bar [data-act]:not([hidden])")].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })`);
     for (let k = 0; k < btns.length; k++) { win.webContents.sendInputEvent({ type: "mouseMove", x: btns[k][0], y: btns[k][1] }); await wait(110); await shot("hover-" + k + "a"); await wait(260); await shot("hover-" + k + "b"); }
     win.webContents.sendInputEvent({ type: "mouseMove", x: 2, y: 2 }); await wait(300);
     // a click somewhere else on the screen (the window loses focus) must leave the bar open...
     win.blur(); win.webContents.send("blur"); await wait(600);
-    report.afterBlur = await js(`__vulqenTest.info().bar ? "open" : "closed"`);
+    report.afterBlur = await js(`__orbomiTest.info().bar ? "open" : "closed"`);
     // ...a click right beside her closes it
     report.besideClick = await js(`(() => { const r = document.getElementById("mascot").getBoundingClientRect(), left = document.getElementById("root").classList.contains("h-left"); const x = left ? r.right + 8 : r.left - 8, y = r.top + r.height * 0.6; document.elementFromPoint(x, y).dispatchEvent(new PointerEvent("pointerdown", { clientX: x, clientY: y, bubbles: true })); return 1; })()`);
-    await wait(1400); report.afterBeside = await js(`__vulqenTest.info().bar ? "open" : "closed"`);
-    await wait(300); report.closed = await js(`__vulqenTest.info()`);
-    await js(`__vulqenTest.bar(true)`); await wait(1300);
-    report.bar = await js(`__vulqenTest.info()`);
-    await js(`__vulqenTest.card("tasks")`); await wait(800); await shot("card-tasks");
-    report.check = await js(`__vulqenTest.check(0)`); await wait(700);
-    await js(`__vulqenTest.card("focus")`); await wait(800); await shot("card-focus");
-    report.focus = await js(`__vulqenTest.focus()`); await wait(1200); await shot("focus-running");
-    await js(`__vulqenTest.bar(false)`); await wait(500);
-    report.distraction = await js(`__vulqenTest.distraction()`); await wait(900); await shot("distraction");
-    if (fx) { await wait(1500); report.fx = { visible: fx.isVisible() }; await shot("fx-stuck", fx); report.calm = await js(`__vulqenTest.calm()`); await wait(3000); report.fxAfter = { visible: fx.isVisible() }; }
-    await js(`__vulqenTest.stop()`); await wait(400);
+    await wait(1400); report.afterBeside = await js(`__orbomiTest.info().bar ? "open" : "closed"`);
+    await wait(300); report.closed = await js(`__orbomiTest.info()`);
+    await js(`__orbomiTest.bar(true)`); await wait(1300);
+    report.bar = await js(`__orbomiTest.info()`);
+    await js(`__orbomiTest.card("tasks")`); await wait(800); await shot("card-tasks");
+    report.check = await js(`__orbomiTest.check(0)`); await wait(700);
+    await js(`__orbomiTest.card("focus")`); await wait(800); await shot("card-focus");
+    report.focus = await js(`__orbomiTest.focus()`); await wait(1200); await shot("focus-running");
+    await js(`__orbomiTest.bar(false)`); await wait(500);
+    report.distraction = await js(`__orbomiTest.distraction()`); await wait(900); await shot("distraction");
+    if (fx) { await wait(1500); report.fx = { visible: fx.isVisible() }; await shot("fx-stuck", fx); report.calm = await js(`__orbomiTest.calm()`); await wait(3000); report.fxAfter = { visible: fx.isVisible() }; }
+    await js(`__orbomiTest.stop()`); await wait(400);
     // drag: hold her, move fast to the left, release: she must trail, lean, fly on and stop inside the screen
     const c0 = center(); testCursor = { x: c0.x, y: c0.y };
     startDrag(); report.drag = { start: { ...M } };
@@ -2486,31 +2528,31 @@ async function runSelfTest(first) {
     ipcMain.emit("settings:set", {}, { size: 160 }); await wait(1200); await shot("size-160"); report.size160 = { bounds: win.getBounds(), MS };
     ipcMain.emit("settings:set", {}, { size: 96 }); await wait(800);
     resetPosition(); await wait(600);
-    report.triple = await js(`__vulqenTest.triple()`); await wait(1200); report.sleep = { sleeping, bounds: win.getBounds() }; await shot("sleep-dot");
+    report.triple = await js(`__orbomiTest.triple()`); await wait(1200); report.sleep = { sleeping, bounds: win.getBounds() }; await shot("sleep-dot");
     wake(); await wait(1200);
     // the app
     openHub("home"); for (let i = 0; i < 80 && !(hub && hubReady); i++) await wait(100);
     await wait(2200);
-    for (const v of ["home", "focus", "tasks", "vulqen", "behavior", "phone"]) { await js(`__hubTest.go("${v}")`, hub); await wait(1600); await shot("hub-" + v, hub); }
+    for (const v of ["home", "focus", "tasks", "orbomi", "behavior", "phone"]) { await js(`__hubTest.go("${v}")`, hub); await wait(1600); await shot("hub-" + v, hub); }
     report.hub = await js(`__hubTest.info()`, hub);
-    if (process.env.VULQEN_SYNCTEST) { await js(`__hubTest.go("phone"); document.getElementById("sync-on").click(); 1`, hub); for (let i = 0; i < 60 && !(store.sync && store.sync.lastSync); i++) await wait(200); await wait(1200); await shot("hub-phone-qr", hub); report.sync = syncInfo(); }
+    if (process.env.ORBOMI_SYNCTEST) { await js(`__hubTest.go("phone"); document.getElementById("sync-on").click(); 1`, hub); for (let i = 0; i < 60 && !(store.sync && store.sync.lastSync); i++) await wait(200); await wait(1200); await shot("hub-phone-qr", hub); report.sync = syncInfo(); }
     await js(`__hubTest.dial(50)`, hub); await wait(600); report.dial = { focusMin: store.focusMin };
     await js(`__hubTest.go("focus")`, hub); await wait(900); await shot("hub-focus-50", hub);
-    await js(`__hubTest.go("vulqen")`, hub); await js(`__hubTest.size(140)`, hub); await wait(1200); await shot("hub-vulqen-140", hub); report.sizeFromHub = { MS };
+    await js(`__hubTest.go("orbomi")`, hub); await js(`__hubTest.size(140)`, hub); await wait(1200); await shot("hub-orbomi-140", hub); report.sizeFromHub = { MS };
     await js(`__hubTest.size(96)`, hub); await wait(600);
     await js(`__hubTest.dial(25)`, hub); await wait(300);
-    if (process.env.VULQEN_TEST07) await selfTest07(report, { wait, js, shot });
-    if (process.env.VULQEN_TEST078) await selfTest078(report, { wait, js, shot });
-    if (process.env.VULQEN_TEST080) await selfTest080(report, { wait, js, shot });
-    if (process.env.VULQEN_TEST083) await selfTest083(report, { wait, js, shot });
-    if (process.env.VULQEN_TEST084) await selfTest084(report, { wait, js, shot });
-    if (process.env.VULQEN_TEST085) await selfTest085(report, { wait, js, shot });
-    if (process.env.VULQEN_TEST086) await selfTest086(report, { wait, js, shot });
-    report.info = await js(`__vulqenTest.info()`);
+    if (process.env.ORBOMI_TEST07) await selfTest07(report, { wait, js, shot });
+    if (process.env.ORBOMI_TEST078) await selfTest078(report, { wait, js, shot });
+    if (process.env.ORBOMI_TEST080) await selfTest080(report, { wait, js, shot });
+    if (process.env.ORBOMI_TEST083) await selfTest083(report, { wait, js, shot });
+    if (process.env.ORBOMI_TEST084) await selfTest084(report, { wait, js, shot });
+    if (process.env.ORBOMI_TEST085) await selfTest085(report, { wait, js, shot });
+    if (process.env.ORBOMI_TEST086) await selfTest086(report, { wait, js, shot });
+    report.info = await js(`__orbomiTest.info()`);
   } catch (e) { report.error = String(e && e.stack || e); }
   report.errors = errors;
   try { if (agentSrv) report.agentsFinal = agentsStatus(); } catch (_) {}
   fs.writeFileSync(path.join(out, "report.json"), JSON.stringify(report, null, 2));
-  console.log("VULQEN_REPORT " + JSON.stringify(report));
+  console.log("ORBOMI_REPORT " + JSON.stringify(report));
   app.quit();
 }
