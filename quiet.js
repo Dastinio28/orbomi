@@ -1,7 +1,7 @@
 "use strict";
 /* Quiet during a focus: Windows toast banners from the chosen apps are switched off while a focus runs and switched
    back exactly as they were afterwards (per-app "Enabled" value under HKCU\...\Notifications\Settings, the same
-   switch as Settings > System > Notifications). Sites open in a browser are silenced by the Vulqen extension. */
+   switch as Settings > System > Notifications). Sites open in a browser are silenced by the Orbomi extension. */
 const { execFile } = require("child_process");
 
 const ROOT = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings";

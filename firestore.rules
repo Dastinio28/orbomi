@@ -1,5 +1,5 @@
 rules_version = '2';
-// Vulqen: each sync space is a single document whose id is a 32+ character secret shared by QR code.
+// Orbomi: each sync space is a single document whose id is a 32+ character secret shared by QR code.
 // Knowing the id is the key; nobody can list spaces.
 service cloud.firestore {
   match /databases/{db}/documents {
@@ -12,7 +12,7 @@ service cloud.firestore {
       allow list, delete: if false;
     }
 
-    // Vulqen for Teams. The team id (24 chars) is the team code: knowing it lets anyone read the team.
+    // Orbomi for Teams. The team id (24 chars) is the team code: knowing it lets anyone read the team.
     // Admin writes use a hash chain: the doc stores keyHash = h(n); the next write must store h(n-1)
     // (sha256(h(n-1)) == h(n)) and n - 1. Only the holder of the admin key can compute h(n-1).
     function teamShape(d) {
@@ -36,7 +36,7 @@ service cloud.firestore {
         && hashing.sha256(request.resource.data.keyHash).toHexString().lower() == resource.data.keyHash
         && request.resource.data.created == resource.data.created;
 
-      // Weekly totals added by members' Vulqen with increments only. Nothing per person.
+      // Weekly totals added by members' Orbomi with increments only. Nothing per person.
       function numOk(d, k) {
         return !(k in d) || d[k] is number;
       }

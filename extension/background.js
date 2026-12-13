@@ -1,5 +1,5 @@
-// Vulqen extension service worker.
-// Talks only to the local Vulqen app (http://127.0.0.1:<port>/ext/*) and mirrors its focus:
+// Orbomi extension service worker.
+// Talks only to the local Orbomi app (http://127.0.0.1:<port>/ext/*) and mirrors its focus:
 // redirect rules for distracting sites, quiet notifications, safety off when the app is gone.
 import { PORTS } from './config.js';
 import { normalizeState, view, matchSite, cleanDomains } from './shared.js';
@@ -74,7 +74,7 @@ async function ensureOriginRule() {
   try {
     await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [ORIGIN_RULE_ID], addRules: [rule] });
   } catch (e) {
-    console.warn('Vulqen: origin rule failed', e);
+    console.warn('Orbomi: origin rule failed', e);
   }
 }
 const originReady = ensureOriginRule();
@@ -220,13 +220,13 @@ async function setRules(rules) {
     await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules: rules });
   } catch (e) {
     // One bad entry from the app must not stop the others: add them one by one.
-    console.warn('Vulqen: rules update failed, retrying one by one', e);
+    console.warn('Orbomi: rules update failed, retrying one by one', e);
     await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: (await chrome.declarativeNetRequest.getDynamicRules()).map((r) => r.id) });
     for (const r of rules) {
       try {
         await chrome.declarativeNetRequest.updateDynamicRules({ addRules: [r] });
       } catch (err) {
-        console.warn('Vulqen: rule skipped', r.condition, err);
+        console.warn('Orbomi: rule skipped', r.condition, err);
       }
     }
   }
@@ -276,7 +276,7 @@ function scheduleExpiry(v, localAllow, now) {
   if (!times.length) return;
   const next = Math.min(...times);
   expiryTimer = setTimeout(() => runSync(), next - now + 100);
-  chrome.alarms.create('vulqen-expiry', { when: next + 100 });
+  chrome.alarms.create('orbomi-expiry', { when: next + 100 });
 }
 
 /* ---------- quiet (notification permission per site) ---------- */
@@ -299,14 +299,14 @@ async function setQuiet(domains) {
     // Only removes what this extension set; the user's own choices stay.
     await cs(ns.clear, {});
   } catch (e) {
-    console.warn('Vulqen: quiet clear failed', e);
+    console.warn('Orbomi: quiet clear failed', e);
   }
   for (const d of want) {
     for (const primaryPattern of [`https://${d}/*`, `https://*.${d}/*`]) {
       try {
         await cs(ns.set, { primaryPattern, setting: 'block' });
       } catch (e) {
-        console.warn('Vulqen: quiet skipped', primaryPattern, e);
+        console.warn('Orbomi: quiet skipped', primaryPattern, e);
       }
     }
   }
@@ -320,7 +320,7 @@ let lastSyncAt = 0;
 function runSync() {
   if (syncing) return syncing;
   lastSyncAt = Date.now();
-  syncing = serial(sync).catch((e) => console.warn('Vulqen: sync failed', e)).finally(() => {
+  syncing = serial(sync).catch((e) => console.warn('Orbomi: sync failed', e)).finally(() => {
     syncing = null;
   });
   return syncing;
@@ -340,12 +340,12 @@ function loop() {
 }
 
 async function ensureAlarm() {
-  const a = await chrome.alarms.get('vulqen-poll');
-  if (!a) await chrome.alarms.create('vulqen-poll', { periodInMinutes: 0.5 });
+  const a = await chrome.alarms.get('orbomi-poll');
+  if (!a) await chrome.alarms.create('orbomi-poll', { periodInMinutes: 0.5 });
 }
 
 chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name.startsWith('vulqen')) runSync();
+  if (a.name.startsWith('orbomi')) runSync();
 });
 chrome.runtime.onStartup.addListener(() => runSync());
 chrome.runtime.onInstalled.addListener(() => {

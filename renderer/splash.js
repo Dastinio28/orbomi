@@ -1,7 +1,7 @@
-/* First launch: Vulqen forms out of her own glass, spins up her rings, opens her eyes and waves. Then the app opens. */
+/* First launch: Orbomi forms out of her own glass, spins up her rings, opens her eyes and waves. Then the app opens. */
 (function () {
 "use strict";
-const api = window.vulqen, T = window.THREE, { Vulqen, makeEnv } = window.VulqenKit;
+const api = window.orbomi, T = window.THREE, { Orbomi, makeEnv } = window.OrbomiKit;
 const canvas = document.getElementById("sv");
 const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" }); r.debug.checkShaderErrors = false;
 r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); r.outputEncoding = T.sRGBEncoding; r.setClearColor(0, 0);
@@ -11,7 +11,7 @@ const cam = new T.PerspectiveCamera(27, 1, 0.1, 50); cam.position.set(0, 0.1, 7.
 sc.add(new T.HemisphereLight(0xffffff, 0x7f88c4, 0.3));
 const k = new T.DirectionalLight(0xffffff, 0.55); k.position.set(-2.5, 3.5, 4); sc.add(k);
 const m = new T.DirectionalLight(0xffffff, 0.45); m.position.set(1.5, 2, -4); sc.add(m);
-const v = new Vulqen(); sc.add(v.world);
+const v = new Orbomi(); sc.add(v.world);
 v.life = false;
 v.override = { eye: 0, ringSpd: 0, mote: 3, glow: 1, smile: 0, blush: 0 };
 v.snap();

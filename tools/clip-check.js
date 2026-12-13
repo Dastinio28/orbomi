@@ -1,12 +1,12 @@
-// Penetration check: every prop vertex must stay outside Vulqen's glass shell (node tools/clip-check.js)
+// Penetration check: every prop vertex must stay outside Orbomi's glass shell (node tools/clip-check.js)
 const path=require("path"),fs=require("fs");
 const R=process.argv[2]||path.join(__dirname,"..","renderer");
 const ctx=new Proxy({},{get:(t,k)=>k==="measureText"?()=>({width:0}):(k==="createRadialGradient"||k==="createLinearGradient")?()=>({addColorStop(){}}):()=>{} ,set:()=>true});
 global.window=global;global.document={createElement:()=>({width:0,height:0,getContext:()=>ctx})};
 global.THREE=require(path.join(R,"three.min.js"));
-eval(fs.readFileSync(path.join(R,process.argv[3]||"vulqen.js"),"utf8"));
-const Kit=window.VulqenKit;const T=THREE;
-const v=new Kit.Vulqen();
+eval(fs.readFileSync(path.join(R,process.argv[3]||"orbomi.js"),"utf8"));
+const Kit=window.OrbomiKit;const T=THREE;
+const v=new Kit.Orbomi();
 const states=["repos","focus","fait","pause"];
 const shellR=1.0, margin=1.035; // core scale can swell ~3%
 for(const s of states){

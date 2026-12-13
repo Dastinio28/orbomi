@@ -1,13 +1,13 @@
-// vulqen-hook.exe: the small program Claude Code and Codex run each time something happens.
-//   Vulqen running: the event goes to its local door (127.0.0.1, token in %APPDATA%\Vulqen\agent.json).
-//   Vulqen closed:  the event waits in %APPDATA%\Vulqen\inbox.jsonl until Vulqen opens, and a finished
-//                   task or a question shows right away as a Windows notification from Vulqen (its title only:
+// orbomi-hook.exe: the small program Claude Code and Codex run each time something happens.
+//   Orbomi running: the event goes to its local door (127.0.0.1, token in %APPDATA%\Orbomi\agent.json).
+//   Orbomi closed:  the event waits in %APPDATA%\Orbomi\inbox.jsonl until Orbomi opens, and a finished
+//                   task or a question shows right away as a Windows notification from Orbomi (its title only:
 //                   what was asked or answered is never shown nor kept).
-// Usage:  vulqen-hook.exe claude              Claude Code hook (event JSON on stdin)
-//         vulqen-hook.exe codex <json>        Codex notify (event JSON as the last argument)
-//         vulqen-hook.exe dismiss <tag>       removes Vulqen's notification about a conversation (the user marked it viewed)
+// Usage:  orbomi-hook.exe claude              Claude Code hook (event JSON on stdin)
+//         orbomi-hook.exe codex <json>        Codex notify (event JSON as the last argument)
+//         orbomi-hook.exe dismiss <tag>       removes Orbomi's notification about a conversation (the user marked it viewed)
 //         options: --dir <data folder>  --aumid <app id>  --no-toast
-// It always exits 0 and prints nothing, so an agent is never slowed down or stopped by Vulqen.
+// It always exits 0 and prints nothing, so an agent is never slowed down or stopped by Orbomi.
 // Build: node tools/build-hook.js (csc from the .NET Framework that ships with Windows).
 using System;
 using System.Collections;
@@ -21,7 +21,7 @@ using System.Web.Script.Serialization;
 using Windows.Data.Xml.Dom;
 using Windows.UI.Notifications;
 
-static class VulqenHook {
+static class OrbomiHook {
   static readonly JavaScriptSerializer J = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 200 };
   static readonly UTF8Encoding U8 = new UTF8Encoding(false);
   static string dir, aumid = "app.veyra.beta";
@@ -43,7 +43,7 @@ static class VulqenHook {
     }
     if (src == "dismiss") { if (args.Length > 1) Dismiss(args[1]); return; }
     if (src != "codex") src = "claude";
-    if (string.IsNullOrEmpty(dir)) dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vulqen");
+    if (string.IsNullOrEmpty(dir)) dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Orbomi");
     if (body == null) body = ReadStdin();
     if (string.IsNullOrWhiteSpace(body)) return;
     if (Send(src, body)) return;
@@ -55,18 +55,18 @@ static class VulqenHook {
     catch { return null; }
   }
 
-  /* ---------- Vulqen running: hand the event over ---------- */
+  /* ---------- Orbomi running: hand the event over ---------- */
   static bool Send(string src, string body) {
     var cfg = ReadJsonFile(Path.Combine(dir, "agent.json"));
     if (cfg == null || !cfg.ContainsKey("port") || !cfg.ContainsKey("token")) return false;
     int pid = cfg.ContainsKey("pid") ? Convert.ToInt32(cfg["pid"]) : 0;
-    if (pid > 0 && !VulqenAlive(pid)) return false;   // Windows waits about 2 s on a closed local port: skip the try when Vulqen isn't running
+    if (pid > 0 && !OrbomiAlive(pid)) return false;   // Windows waits about 2 s on a closed local port: skip the try when Orbomi isn't running
     try {
       ServicePointManager.Expect100Continue = false;
       var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + Convert.ToInt32(cfg["port"]) + "/hook/" + src);
       req.Method = "POST"; req.Proxy = null; req.Timeout = 2500; req.ReadWriteTimeout = 2500; req.KeepAlive = false;
       req.ContentType = "application/json";
-      req.Headers["X-Vulqen-Token"] = Convert.ToString(cfg["token"]);
+      req.Headers["X-Orbomi-Token"] = Convert.ToString(cfg["token"]);
       var data = U8.GetBytes(body);
       req.ContentLength = data.Length;
       using (var s = req.GetRequestStream()) s.Write(data, 0, data.Length);
@@ -74,16 +74,16 @@ static class VulqenHook {
     } catch (Exception e) { Log("send " + e.Message); return false; }
   }
 
-  static bool VulqenAlive(int pid) {
+  static bool OrbomiAlive(int pid) {
     try {
       var p = Process.GetProcessById(pid);
       if (p.HasExited) return false;
       var n = p.ProcessName.ToLowerInvariant();
-      return n.Contains("vulqen") || n.Contains("electron");
+      return n.Contains("orbomi") || n.Contains("electron");
     } catch { return false; }
   }
 
-  /* ---------- Vulqen closed: keep the event, tell the user now ---------- */
+  /* ---------- Orbomi closed: keep the event, tell the user now ---------- */
   static void Offline(string src, string body) {
     var b = J.DeserializeObject(body) as Dictionary<string, object>;
     if (b == null) return;
@@ -122,12 +122,12 @@ static class VulqenHook {
       l1 = q != null ? Short(q, 90) : "";
     }
     if (title == null) return;
-    Toast(title, l1, l2, "vulqen://open/" + Uri.EscapeDataString(id), id.Length > 60 ? id.Substring(id.Length - 60) : id, src);
+    Toast(title, l1, l2, "orbomi://open/" + Uri.EscapeDataString(id), id.Length > 60 ? id.Substring(id.Length - 60) : id, src);
   }
 
   static bool ToastWanted() {
     try {
-      var s = ReadJsonFile(Path.Combine(dir, "vulqen.json"));
+      var s = ReadJsonFile(Path.Combine(dir, "orbomi.json"));
       var set = s != null && s.ContainsKey("settings") ? s["settings"] as Dictionary<string, object> : null;
       if (set != null && set.ContainsKey("agentToast") && set["agentToast"] is bool) return (bool)set["agentToast"];
     } catch { }
@@ -138,7 +138,7 @@ static class VulqenHook {
     try { ToastNotificationManager.History.Remove(tag.Length > 60 ? tag.Substring(tag.Length - 60) : tag, "agents", aumid); } catch (Exception e) { Log("dismiss " + e.Message); }
   }
 
-  // the real logo of the agent's brand, copied next to this program by Vulqen (logos\claude.png, logos\codex.png...)
+  // the real logo of the agent's brand, copied next to this program by Orbomi (logos\claude.png, logos\codex.png...)
   static string Logo(string brand) {
     try {
       var f = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logos", brand + ".png");

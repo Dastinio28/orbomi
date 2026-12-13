@@ -1,6 +1,6 @@
 # AGENTS.md — read this first
 
-This file is the shared brief for every AI coding agent working on Vulqen: OpenAI Codex (Elyas), Claude Code (Dastan), or anything else. `CLAUDE.md` points here, so both tools read the same rules.
+This file is the shared brief for every AI coding agent working on Orbomi: OpenAI Codex (Elyas), Claude Code (Dastan), or anything else. `CLAUDE.md` points here, so both tools read the same rules.
 
 ## Who works here
 
@@ -11,7 +11,7 @@ This file is the shared brief for every AI coding agent working on Vulqen: OpenA
 
 Both humans speak French. Answer them in French; write code, comments, commit messages, UI text and docs in **English**.
 
-## What Vulqen is
+## What Orbomi is
 
 A Windows desktop focus companion built with Electron: an animated 3D mascot (three.js r128) that runs focus sessions, silences distractions, and shows tasks, mail, calendar and the status of AI coding agents (Claude Code hooks, Codex notify, ChatGPT via a browser extension). A web/phone version lives in `web/public` and syncs through Firestore. Full product description: `README.md`.
 
@@ -29,14 +29,14 @@ A Windows desktop focus companion built with Electron: an animated 3D mascot (th
 | `media.js` | Playlist play/pause through Windows SMTC (PowerShell) |
 | `team.js` | Team code, weekly totals in Firestore |
 | `review.js` | End-of-day review |
-| `renderer/vulqen.js` | The 3D mascot (model, rings, orbiting planets) |
+| `renderer/orbomi.js` | The 3D mascot (model, rings, orbiting planets) |
 | `renderer/app.js` | Mascot window logic (radial menu, bubbles, focus timer) |
 | `renderer/arc.js` | Radial menu geometry |
 | `renderer/hub.*` | The hub window (tasks, agents board, inbox, settings) |
 | `renderer/brands.js`, `renderer/brand/` | Official brand logos (always real logos, never generic icons) |
 | `extension/` | Chrome/Edge MV3 extension (ChatGPT, Outlook web, site blocking) |
-| `hook/*.cs` | Small C# helpers compiled to `vulqen-hook.exe` / `vulqen-watch.exe` (`node tools/build-hook.js`) |
-| `web/public/` | Web app (vulqen.web.app). Some files are copies of `renderer/` made by `tools/build-web.js` |
+| `hook/*.cs` | Small C# helpers compiled to `orbomi-hook.exe` / `orbomi-watch.exe` (`node tools/build-hook.js`) |
+| `web/public/` | Web app (orbomi.web.app). Some files are copies of `renderer/` made by `tools/build-web.js` |
 | `tools/` | Build, release, test and asset scripts |
 | `firestore.rules` | Firestore security rules (project `veyra-companion`) |
 
@@ -45,13 +45,13 @@ A Windows desktop focus companion built with Electron: an animated 3D mascot (th
 ```bash
 npm install
 npm start                 # run the app
-npm run selftest          # self-test with demo data (VULQEN_SELFTEST=1)
+npm run selftest          # self-test with demo data (ORBOMI_SELFTEST=1)
 node tools/clip-check.js  # 3D accessories stay outside the shell
 node tools/ext-test.js    # browser extension tests
 node tools/integrations-test.js
 ```
 
-Windows only. To test without touching your real data, set `VULQEN_USERDATA` to a temporary folder.
+Windows only. To test without touching your real data, set `ORBOMI_USERDATA` to a temporary folder.
 `oauth.json` (Google OAuth client) is **not** in the repo: copy `oauth.example.json` and fill your own, or skip mail features.
 
 ## How we work together (mandatory)
@@ -71,4 +71,4 @@ Windows only. To test without touching your real data, set `VULQEN_USERDATA` to 
 - Bump `version` in `package.json` only in a release PR prepared by Dastan.
 - UI text in English only. Real services always show their official logo (`renderer/brand/`).
 - Keep `web/public` in sync with `renderer/` through `tools/build-web.js`, never by hand.
-- Never kill the app with `taskkill /IM Vulqen.exe` in scripts; close it from its tray or by PID.
+- Never kill the app with `taskkill /IM Orbomi.exe` in scripts; close it from its tray or by PID.

@@ -1,18 +1,18 @@
-// Publishes dist/ as a GitHub release of Dastinio28/vulqen (node tools/publish-release.js "notes").
+// Publishes dist/ as a GitHub release of Dastinio28/orbomi (node tools/publish-release.js "notes").
 // Token: the one Git already holds for github.com (git credential fill), never stored here.
 const fs = require("fs"), path = require("path"), { execSync } = require("child_process");
-const pkg = require("../package.json"), tag = "v" + pkg.version, REPO = "Dastinio28/vulqen";
+const pkg = require("../package.json"), tag = "v" + pkg.version, REPO = "Dastinio28/orbomi";
 const token = execSync("git credential fill", { input: "protocol=https\nhost=github.com\n\n" }).toString().match(/^password=(.*)$/m)[1].trim();
-const H = { Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "User-Agent": "vulqen-release" };
+const H = { Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "User-Agent": "orbomi-release" };
 const dist = path.join(__dirname, "..", "dist");
-// The old download link (…/Veyra-Setup.exe) keeps working: the same installer is uploaded under that name too.
-const assets = [["Vulqen-Setup.exe"], ["Vulqen-Setup.exe.blockmap"], ["latest.yml"], ["Vulqen-beta.exe"], ["Vulqen-Team.msi"], ["Vulqen-Extension.zip"], ["Vulqen-Setup.exe", "Veyra-Setup.exe"]];
+// The old download links (…/Vulqen-Setup.exe, …/Veyra-Setup.exe) keep working: the same installer is uploaded under those names too.
+const assets = [["Orbomi-Setup.exe"], ["Orbomi-Setup.exe.blockmap"], ["latest.yml"], ["Orbomi-beta.exe"], ["Orbomi-Team.msi"], ["Orbomi-Extension.zip"], ["Orbomi-Setup.exe", "Vulqen-Setup.exe"], ["Orbomi-Setup.exe", "Veyra-Setup.exe"]];
 (async () => {
-  const notes = process.argv[2] || "Vulqen " + pkg.version;
+  const notes = process.argv[2] || "Orbomi " + pkg.version;
   let r = await fetch(`https://api.github.com/repos/${REPO}/releases/tags/${tag}`, { headers: H });
   let rel = r.ok ? await r.json() : null;
   if (!rel) {
-    r = await fetch(`https://api.github.com/repos/${REPO}/releases`, { method: "POST", headers: H, body: JSON.stringify({ tag_name: tag, name: "Vulqen " + pkg.version, body: notes, make_latest: "true" }) });
+    r = await fetch(`https://api.github.com/repos/${REPO}/releases`, { method: "POST", headers: H, body: JSON.stringify({ tag_name: tag, name: "Orbomi " + pkg.version, body: notes, make_latest: "true" }) });
     rel = await r.json(); if (!r.ok) throw new Error(JSON.stringify(rel));
   }
   for (const [file, name = file] of assets) {

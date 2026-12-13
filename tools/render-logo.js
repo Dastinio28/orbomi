@@ -1,4 +1,4 @@
-// Renders the VULQEN SVGs to PNG / ICO for every place that needs a bitmap.
+// Renders the ORBOMI SVGs to PNG / ICO for every place that needs a bitmap.
 // Usage: NODE_PATH=<dir with playwright + sharp> node tools/render-logo.js <brand dir> <site img dir>
 "use strict";
 const fs = require("fs"), path = require("path");
@@ -35,8 +35,8 @@ function ico(pngs, file) {
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ deviceScaleFactor: 1 });
-  // icon B "ruban de verre" (01/12/2026); the flat vulqen-icon.svg stays as the one-colour version
-  const icon = svg("vulqen-icon-glass.svg"), mask = svg("vulqen-icon-glass-maskable.svg");
+  // icon B "ruban de verre" (01/12/2026); the flat orbomi-icon.svg stays as the one-colour version
+  const icon = svg("orbomi-icon-glass.svg"), mask = svg("orbomi-icon-glass-maskable.svg");
   const tmp = path.join(B, "png");
   const sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
   const icoParts = [];
@@ -63,16 +63,16 @@ function ico(pngs, file) {
     ico(icoParts.filter((p) => [16, 32, 48].includes(p.size)), path.join(SITE, "favicon.ico"));
   }
   // deliverables
-  const wm = svg("vulqen-wordmark.svg"), [vw, vh] = wm.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/).slice(1).map(Number);
+  const wm = svg("orbomi-wordmark.svg"), [vw, vh] = wm.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/).slice(1).map(Number);
   const H = 240, Wd = Math.round(H * vw / vh);
-  await shot(page, wm, Wd, H, path.join(tmp, "vulqen-wordmark.png"));
-  await shot(page, svg("vulqen-wordmark-light.svg"), Wd, H, path.join(tmp, "vulqen-wordmark-light.png"));
-  await shot(page, svg("vulqen-q.svg"), 512, 512, path.join(tmp, "vulqen-q.png"));
-  const wc = svg("vulqen-wordmark-c.svg"), [, , cw0, ch0] = wc.match(/viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/).slice(1).map(Number);
+  await shot(page, wm, Wd, H, path.join(tmp, "orbomi-wordmark.png"));
+  await shot(page, svg("orbomi-wordmark-light.svg"), Wd, H, path.join(tmp, "orbomi-wordmark-light.png"));
+  await shot(page, svg("orbomi-mark.svg"), 512, 512, path.join(tmp, "orbomi-mark.png"));
+  const wc = svg("orbomi-wordmark-c.svg"), [, , cw0, ch0] = wc.match(/viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/).slice(1).map(Number);
   const HC = 300, WC = Math.round(HC * cw0 / ch0);
-  await shot(page, wc, WC, HC, path.join(tmp, "vulqen-wordmark-c.png"));
-  await shot(page, svg("vulqen-wordmark-c-light.svg"), WC, HC, path.join(tmp, "vulqen-wordmark-c-light.png"));
-  await shot(page, icon, 1024, 1024, path.join(tmp, "vulqen-icon-1024.png"));
+  await shot(page, wc, WC, HC, path.join(tmp, "orbomi-wordmark-c.png"));
+  await shot(page, svg("orbomi-wordmark-c-light.svg"), WC, HC, path.join(tmp, "orbomi-wordmark-c-light.png"));
+  await shot(page, icon, 1024, 1024, path.join(tmp, "orbomi-icon-1024.png"));
   const ck = svg("check.svg"), [, , cw, ch] = ck.match(/viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/).slice(1).map(Number);
   await shot(page, ck, 1600, Math.round(1600 * ch / cw), path.join(tmp, "check.png"));
   await browser.close();

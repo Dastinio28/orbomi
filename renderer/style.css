@@ -11,7 +11,7 @@ button,input,output{font:inherit;color:inherit}
 #mascot{position:absolute;display:block;width:96px;height:96px}
 :focus-visible{outline:2px solid #6F7FD6;outline-offset:2px}
 
-/* Glass shared by the bar, the cards and the bubble: a pane of Vulqen's own shell */
+/* Glass shared by the bar, the cards and the bubble: a pane of Orbomi's own shell */
 .pane{position:absolute;background:var(--glass);border:1px solid var(--edge);box-shadow:var(--lift)}
 .pane::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(120% 70% at 20% 0%,rgba(var(--hi-rgb),.55),transparent 55%)}
 
@@ -166,7 +166,7 @@ button,input,output{font:inherit;color:inherit}
 .tour-foot .next:hover{background:#353B62}
 #bub-act{display:block;margin-top:6px;border:0;border-radius:999px;background:var(--solid);color:var(--on-solid);font-size:11px;font-weight:600;padding:5px 10px;cursor:pointer}
 
-/* Asleep: a single dot in Vulqen's colour */
+/* Asleep: a single dot in Orbomi's colour */
 #dot{position:fixed;inset:0;border:0;background:transparent;padding:0;display:grid;place-items:center;cursor:pointer}
 #dot i{width:14px;height:14px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 2px rgba(255,255,255,.9),0 2px 8px rgba(20,24,52,.5);transition:transform .2s ease,background .4s ease}
 #dot:hover i{transform:scale(1.3)}

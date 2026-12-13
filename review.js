@@ -1,5 +1,5 @@
 "use strict";
-/* The weekly review: computed on this PC from Vulqen's own logs (focus sessions with their start time, and the
+/* The weekly review: computed on this PC from Orbomi's own logs (focus sessions with their start time, and the
    distractions she caught). Nothing here leaves the PC. */
 const DAY = 864e5, H0 = 7, H1 = 22;                    // heatmap hours 7:00 to 21:59
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Packs extension/ into dist/Vulqen-Extension.zip, manifest.json at the zip root.
+// Packs extension/ into dist/Orbomi-Extension.zip, manifest.json at the zip root.
 // Plain Node (zlib), forward slashes in entry names (Chrome Web Store and Edge Add-ons want that).
 //   node tools/pack-extension.js
 'use strict';
@@ -10,7 +10,7 @@ const zlib = require('zlib');
 
 const ROOT = path.resolve(__dirname, '..');
 const SRC = path.join(ROOT, 'extension');
-const OUT = path.join(ROOT, 'dist', 'Vulqen-Extension.zip');
+const OUT = path.join(ROOT, 'dist', 'Orbomi-Extension.zip');
 
 const CRC_TABLE = new Uint32Array(256).map((_, n) => {
   let c = n;
@@ -134,5 +134,5 @@ const buf = zip(files);
 verify(buf, files);
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, buf);
-console.log(`Vulqen extension ${manifest.version}: ${files.length} files, ${(buf.length / 1024).toFixed(1)} KB`);
+console.log(`Orbomi extension ${manifest.version}: ${files.length} files, ${(buf.length / 1024).toFixed(1)} KB`);
 console.log(OUT);

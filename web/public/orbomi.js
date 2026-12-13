@@ -1,4 +1,4 @@
-/* Vulqen: 3D model (three.js r128) — Idle, Focus, Done, Angry expressions + click reaction + throwable props */
+/* Orbomi: 3D model (three.js r128) — Idle, Focus, Done, Angry expressions + click reaction + throwable props */
 (function () {
 "use strict";
 const T = window.THREE;
@@ -18,7 +18,7 @@ const TG = {
 const HANDS = {repos:[[.2,-.96,1.02],[.76,-.82,1.12]],focus:[[-.5,-1.02,.98],[.5,-1.02,.98]],fait:[[-1.02,.2,.42],[1.04,.3,.84]],colere:[[-1.04,-.42,.2],[1.04,-.42,.2]],pause:[[-.5,-1.02,.98],[.5,-1.02,.98]]};
 const HELD = [[-1.0,.42,.42],[1.0,.46,.42]], STRETCH = [[-.72,.98,.3],[.72,.98,.3]];
 const TINTS = {lavender:"#B9C4EE",mint:"#A8DCC9",sky:"#A9D2F0",peach:"#F5C7A6",rose:"#F1B6CB",lilac:"#CDB8F2"};
-/* Soft contact shadow: grounds Vulqen on the desktop */
+/* Soft contact shadow: grounds Orbomi on the desktop */
 let shTex=null;
 function shadowTexture(){
   if(shTex)return shTex;const c=document.createElement("canvas");c.width=c.height=128;const x=c.getContext("2d");
@@ -64,7 +64,7 @@ function makeEnv(renderer){
   const tex=pm.fromScene(sc,.03).texture;pm.dispose();return tex;
 }
 
-/* ---------- Props (held by Vulqen, and thrown when she is angry) ---------- */
+/* ---------- Props (held by Orbomi, and thrown when she is angry) ---------- */
 function makeNote(){
   const white=std("#FFFFFF",{roughness:.55}),grey=basic(P.line),green=basic(P.done),inkB=basic(P.ink),metal=phys(P.metal,{metalness:.6,roughness:.3});
   const n=new T.Group();
@@ -181,7 +181,7 @@ function makeProp(kind){
   return makeBall();
 }
 
-class Vulqen{
+class Orbomi{
   constructor(){
     this.world=new T.Group();this.root=new T.Group();this.rig=new T.Group();this.core=new T.Group();
     this.world.add(this.root);this.root.add(this.rig);this.rig.add(this.core);
@@ -469,5 +469,5 @@ class Vulqen{
     this.conf.forEach(p=>{if(p.life>2)return;p.life+=dt;p.v.y-=4.2*dt;p.v.multiplyScalar(1-dt*.6);p.m.position.addScaledVector(p.v,dt);p.m.rotation.x+=p.r.x*dt;p.m.rotation.y+=p.r.y*dt;if(p.life>1.4)p.m.scale.setScalar(Math.max(.001,(1.9-p.life)/.5));if(p.life>1.9)p.m.visible=false;});
   }
 }
-window.VulqenKit = { Vulqen, makeEnv, makeProp, TINTS };
+window.OrbomiKit = { Orbomi, makeEnv, makeProp, TINTS };
 })();

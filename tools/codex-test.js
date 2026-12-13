@@ -1,11 +1,11 @@
-// Codex reader check: a fake ~/.codex (threads table + rollout files), then Vulqen's reader follows a turn.
+// Codex reader check: a fake ~/.codex (threads table + rollout files), then Orbomi's reader follows a turn.
 // Run: set ELECTRON_RUN_AS_NODE=1 && node_modules\electron\dist\electron.exe tools\codex-test.js
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os");
 const { DatabaseSync } = require("node:sqlite");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vq-codex-")), home = path.join(tmp, "codex"), data = path.join(tmp, "data");
 fs.mkdirSync(path.join(home, "sessions"), { recursive: true }); fs.mkdirSync(data, { recursive: true });
-process.env.VULQEN_CODEX_DIR = home; process.env.VULQEN_AGENT_PORT = "47898"; process.env.VULQEN_CLAUDE_DIR = path.join(tmp, "claude");
+process.env.ORBOMI_CODEX_DIR = home; process.env.ORBOMI_AGENT_PORT = "47898"; process.env.ORBOMI_CLAUDE_DIR = path.join(tmp, "claude");
 const db = new DatabaseSync(path.join(home, "state_5.sqlite"));
 db.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL, created_at INTEGER, updated_at INTEGER, source TEXT, cwd TEXT, title TEXT, archived INTEGER DEFAULT 0, updated_at_ms INTEGER, thread_source TEXT, name TEXT)");
 const ev = (type, extra, at = Date.now()) => JSON.stringify({ timestamp: new Date(at).toISOString(), type: "event_msg", payload: Object.assign({ type }, extra) }) + "\n";

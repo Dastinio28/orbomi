@@ -1,18 +1,18 @@
 "use strict";
-/* Vulqen for Teams, the member side. A team is one Firestore document (teams/{code}) holding its name and policy,
+/* Orbomi for Teams, the member side. A team is one Firestore document (teams/{code}) holding its name and policy,
    readable with the team code and changed only by its admin (see firestore.rules). Members add anonymous totals
    to a weekly counter (teams/{code}/weeks/{YYYY-Www}) with increments: no per-person data is ever stored.
-   The team code can come from the user, a vulqen://join link, or IT (registry policy / ProgramData file). */
+   The team code can come from the user, an orbomi://join link, or IT (registry policy / ProgramData file). */
 const fs = require("fs"), path = require("path");
 const { execFile } = require("child_process");
 
 const PROJECT = "veyra-companion", KEY = "AIzaSyACItJ3-yn0weeK9fCdQA5uRj5CTGK3CyA";
 const DOCS = "https://firestore.googleapis.com/v1/projects/" + PROJECT + "/databases/(default)/documents/";
 const QUIET_IDS = ["whatsapp", "instagram", "youtube", "tiktok", "snapchat", "messenger", "facebook", "discord", "telegram", "x", "reddit", "linkedin"];
-const DASHBOARD = "https://getvulqen.web.app/team";
+const DASHBOARD = "https://getorbomi.web.app/team";
 
 function parseCode(s) {
-  const c = String(s || "").toLowerCase().replace(/^vulqen:\/\/join\/?/, "").replace(/[^a-z0-9]/g, "");
+  const c = String(s || "").toLowerCase().replace(/^(orbomi|vulqen):\/\/join\/?/, "").replace(/[^a-z0-9]/g, "");
   return /^[a-z0-9]{20,40}$/.test(c) ? c : null;
 }
 const fmtCode = (c) => (c || "").match(/.{1,4}/g).join("-");
@@ -40,10 +40,10 @@ async function fetchTeam(code) {
   try {
     const r = await fetch(DOCS + "teams/" + code + "?key=" + KEY, { cache: "no-store", signal: ac.signal });
     if (r.status === 404 || r.status === 403) return { ok: false, error: "No team has this code. Check it with your admin." };
-    if (!r.ok) return { ok: false, error: "Can't reach Vulqen's servers right now." };
+    if (!r.ok) return { ok: false, error: "Can't reach Orbomi's servers right now." };
     const j = await r.json(), f = j.fields || {};
     return { ok: true, team: { id: code, name: String(val(f.name) || "Your team").slice(0, 60), policy: cleanPolicy(val(f.policy)) } };
-  } catch (_) { return { ok: false, error: "Can't reach Vulqen's servers right now." }; }
+  } catch (_) { return { ok: false, error: "Can't reach Orbomi's servers right now." }; }
   finally { clearTimeout(t); }
 }
 
@@ -71,18 +71,24 @@ async function pushWeek(code, wk, delta) {
   } catch (_) { return false; } finally { clearTimeout(t); }
 }
 
-/* team code set by IT: HKLM/HKCU\SOFTWARE\Policies\Vulqen TeamCode, or %ProgramData%\Vulqen\team.json { "team": "..." } */
-function regValue(hive) {
-  return new Promise((res) => execFile("reg", ["query", hive + "\\SOFTWARE\\Policies\\Vulqen", "/v", "TeamCode"], { windowsHide: true, encoding: "utf8" }, (err, out) => {
+/* team code set by IT: HKLM/HKCU\SOFTWARE\Policies\Orbomi TeamCode, or %ProgramData%\Orbomi\team.json { "team": "..." }
+   (the Vulqen names IT used before 0.9.0 still count) */
+function regValue(hive, name = "Orbomi") {
+  return new Promise((res) => execFile("reg", ["query", hive + "\\SOFTWARE\\Policies\\" + name, "/v", "TeamCode"], { windowsHide: true, encoding: "utf8" }, (err, out) => {
     const m = !err && String(out).match(/TeamCode\s+REG_\w+\s+(\S+)/i); res(m ? parseCode(m[1]) : null);
   }));
 }
 async function policyCode() {
-  if (process.env.VULQEN_TEAMCODE) return parseCode(process.env.VULQEN_TEAMCODE);
-  if (process.env.VULQEN_USERDATA) return null;                       // tests ignore machine policies
-  const a = await regValue("HKLM"); if (a) return a;
-  const b = await regValue("HKCU"); if (b) return b;
-  try { const j = JSON.parse(fs.readFileSync(path.join(process.env.ProgramData || "C:\\ProgramData", "Vulqen", "team.json"), "utf8")); return parseCode(j.team || j.teamCode); } catch (_) { return null; }
+  if (process.env.ORBOMI_TEAMCODE) return parseCode(process.env.ORBOMI_TEAMCODE);
+  if (process.env.ORBOMI_USERDATA) return null;                       // tests ignore machine policies
+  for (const name of ["Orbomi", "Vulqen"]) {
+    const a = await regValue("HKLM", name); if (a) return a;
+    const b = await regValue("HKCU", name); if (b) return b;
+  }
+  for (const name of ["Orbomi", "Vulqen"]) {
+    try { const j = JSON.parse(fs.readFileSync(path.join(process.env.ProgramData || "C:\\ProgramData", name, "team.json"), "utf8")); const c = parseCode(j.team || j.teamCode); if (c) return c; } catch (_) {}
+  }
+  return null;
 }
 
 module.exports = { parseCode, fmtCode, fetchTeam, cleanPolicy, weekId, isoDay, pushWeek, policyCode, QUIET_IDS, DASHBOARD };

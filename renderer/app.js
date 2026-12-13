@@ -1,8 +1,8 @@
 (function () {
 "use strict";
-const api = window.vulqen;
+const api = window.orbomi;
 const T = window.THREE;
-const { Vulqen, makeEnv, TINTS } = window.VulqenKit;
+const { Orbomi, makeEnv, TINTS } = window.OrbomiKit;
 const $ = (s) => document.querySelector(s);
 const root = $("#root"), canvas = $("#mascot"), bar = $("#bar"), list = $("#list"), bub = $("#bubble"), dot = $("#dot");
 const cards = { tasks: $("#card-tasks"), focus: $("#card-focus"), agents: $("#card-agents") };
@@ -33,7 +33,7 @@ camera.position.set(0, 0.1, 7.4); camera.lookAt(0, -0.1, 0);
 scene.add(new T.HemisphereLight(0xffffff, 0x7f88c4, 0.3));
 const key = new T.DirectionalLight(0xffffff, 0.55); key.position.set(-2.5, 3.5, 4); scene.add(key);
 const rim = new T.DirectionalLight(0xffffff, 0.45); rim.position.set(1.5, 2, -4); scene.add(rim);
-const v = new Vulqen(); scene.add(v.world);
+const v = new Orbomi(); scene.add(v.world);
 function size3D() { renderer.setSize(G.ms, G.ms, false); canvas.style.width = canvas.style.height = G.ms + "px"; try { sizeDrop(); } catch (_) {} }   // the drop canvas is set up further down
 size3D();
 
@@ -624,7 +624,7 @@ document.addEventListener("keydown", (e) => {
 
 /* ---------- First-launch tour: four short steps in her own bubble ---------- */
 const TOUR = [
-  { t: "Hi, I'm <b>Vulqen</b>. I live in this corner and keep your day on track." },
+  { t: "Hi, I'm <b>Orbomi</b>. I live in this corner and keep your day on track." },
   { t: "<b>Click me</b> to open my menu: a focus timer, today's tasks and your AI agents. <b>Double-click</b> opens the full app.", bar: true },
   { t: "<b>Start a focus</b> and I guard it. Open YouTube or Netflix mid-focus and I'll ask if you really want to." },
   { t: "<b>Drag me</b> anywhere, or throw me. <b>{keys}</b> gives you quick keys from any app. <b>Triple-click</b> puts me to sleep.", last: true }
@@ -666,8 +666,8 @@ $("#tour-skip").addEventListener("click", () => endTour(false));
 /* ---------- Tasks ---------- */
 let tasks = [];
 const STARTER = [
-  "Click Vulqen, then pick Today",
-  "Drag Vulqen and throw her across the screen",
+  "Click Orbomi, then pick Today",
+  "Drag Orbomi and throw her across the screen",
   "Check this task to see her celebrate",
   "Start a focus, then open YouTube",
   "Open the app to change her size"
@@ -814,7 +814,7 @@ let KEYS = [];
 const MUSIC_TITLE = /\b(youtube music|spotify|deezer|soundcloud|apple music|tidal|amazon music)\b/i, MUSIC_PROC = /^(spotify|deezer|tidal|applemusic|amazonmusic|itunes|soundcloud)$/i;
 const isMusic = (t, pr) => MUSIC_TITLE.test(t) || MUSIC_PROC.test(pr) || (MUS.playing && MUS.id === "youtube" && /youtube/i.test(t));
 function handleForeground(fg) {
-  if (/^(vulqen|electron)$/i.test(fg.proc || "")) return;   // clicking Vulqen herself does not count
+  if (/^(orbomi|electron)$/i.test(fg.proc || "")) return;   // clicking Orbomi herself does not count
   const t = (fg.title || "").toLowerCase(), pr = (fg.proc || "").toLowerCase();
   const key = isMusic(t, pr) ? null : KEYS.find((k) => k && (t.includes(k) || (k.length > 3 && pr.includes(k.replace(/[^a-z0-9]/g, "")))));
   if (key && !S.distract) { S.distract = true; S.distractSince = Date.now(); S.distractKey = key; if (S.base === "focus") api.distract(key); }
@@ -847,7 +847,7 @@ function tick() {
   const should = d && now - S.distractSince > limit;
   if (!S.distract || now <= S.snoozeUntil) S.gateFor = null;   // asked again once an allowance runs out
   if (should && S.base === "focus" && SET.block) {
-    // real blocking: the extension handles the browser, Vulqen's own screen handles the rest (main decides)
+    // real blocking: the extension handles the browser, Orbomi's own screen handles the rest (main decides)
     if (S.gateFor !== S.distractKey) { S.gateFor = S.distractKey; api.gateAsk({ key: S.distractKey }); }
   } else if (should && !S.angry) {
     S.angry = true;
@@ -1210,7 +1210,7 @@ function satClick(id) {
   api.convOpen(a.conv).then((ok) => { if (!ok) api.openConv(a.conv); }).catch(() => api.openConv(a.conv));
 }
 
-/* ---------- The tray badge, drawn here (main has no canvas): Vulqen's icon with a round number, and the taskbar overlay ---------- */
+/* ---------- The tray badge, drawn here (main has no canvas): Orbomi's icon with a round number, and the taskbar overlay ---------- */
 if (api.onBadgeDraw) api.onBadgeDraw((d) => {
   if (!d || !d.key || typeof d.base !== "string") return;
   const col = d.kind === "wait" ? VS.col.wait : VS.col.err, txt = d.n >= 10 ? "9+" : String(d.n);
@@ -1287,7 +1287,7 @@ api.load().then((d) => {
 });
 
 /* ---------- Self-test hooks ---------- */
-window.__vulqenTest = {
+window.__orbomiTest = {
   setState(s) { if (s) { S.testState = s; S.testUntil = Date.now() + 60000; } else S.testUntil = 0; apply(); },
   bar: (on) => setBar(!!on),
   card: (n) => setCard(n),
@@ -1348,7 +1348,7 @@ function applyArc() {
   btns = ids.map((id) => all.find((x) => x.dataset.act === id)).filter(Boolean);
   arcMemo = null; hovTo(null); layoutUI(); sendRects(); if (open.bar) sendPanel();
 }
-Object.assign(window.__vulqenTest, {
+Object.assign(window.__orbomiTest, {
   theme: (t, hour) => { if (hour !== undefined) themeHour = hour; if (t) SET.theme = t; applyTheme(); return { dark: document.documentElement.classList.contains("dark"), glass: GLASS === GLASS_D ? "dark" : "light" }; },
   arc: () => btns.map((b) => b.dataset.act),
   arcClick: (a) => { const b = btns.find((x) => x.dataset.act === a); if (b) b.click(); return { card: open.card, base: S.base }; },

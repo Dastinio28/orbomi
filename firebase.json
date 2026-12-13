@@ -4,7 +4,7 @@
   },
   "hosting": [
     {
-      "site": "vulqen",
+      "site": "orbomi",
       "public": "web/public",
       "ignore": [
         "**/.*"
@@ -93,6 +93,38 @@
         {
           "source": "sw.js",
           "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-store"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "site": "vulqen",
+      "public": "web/old-vulqen",
+      "ignore": [
+        "**/.*"
+      ],
+      "rewrites": [
+        {
+          "source": "**",
+          "destination": "/index.html"
+        }
+      ],
+      "headers": [
+        {
+          "source": "**",
+          "headers": [
+            {
+              "key": "Content-Security-Policy",
+              "value": "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "no-referrer"
+            },
             {
               "key": "Cache-Control",
               "value": "no-store"

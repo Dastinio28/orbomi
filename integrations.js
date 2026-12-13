@@ -1,8 +1,8 @@
 'use strict';
 /**
- * Vulqen integrations: import open tasks from Todoist, GitHub Issues, Linear,
+ * Orbomi integrations: import open tasks from Todoist, GitHub Issues, Linear,
  * Notion and Jira into the "Today" list, and close them remotely when the user
- * checks them in Vulqen.
+ * checks them in Orbomi.
  *
  *   PROVIDERS                  descriptors for the settings UI
  *   test(id, cfg)              -> { ok: true, who } | { ok: false, error }
@@ -93,7 +93,7 @@ function statusMessage(name, status, headers, opts) {
   try { remaining = headers && headers.get ? headers.get('x-ratelimit-remaining') : null; } catch (_) { remaining = null; }
   if (status === 429 || (status === 403 && remaining === '0')) return MSG.limited(name);
   if (status === 401 || status === 403) return MSG.refused(name);
-  if (status === 404 || status === 410) return opts.notFound || `${name} couldn't find what Vulqen asked for.`;
+  if (status === 404 || status === 410) return opts.notFound || `${name} couldn't find what Orbomi asked for.`;
   if (status >= 500) return MSG.down(name);
   return opts.badRequest || `${name} turned down the request (error ${status}).`;
 }
@@ -198,7 +198,7 @@ function remoteId(task) {
 /** Trim, strip "Bearer " from pasted secrets, check required fields, provider-specific parsing. */
 function prepare(id, cfg) {
   const p = providerOf(id);
-  if (!p) fail(`Vulqen doesn't know the "${str(id)}" integration.`);
+  if (!p) fail(`Orbomi doesn't know the "${str(id)}" integration.`);
   const raw = cfg && typeof cfg === 'object' ? cfg : {};
   const c = {};
   for (const f of p.fields) c[f.k] = f.secret ? stripBearer(raw[f.k]) : str(raw[f.k]);
@@ -292,7 +292,7 @@ const GH = 'https://api.github.com';
 const ghHeaders = (c) => ({
   Accept: 'application/vnd.github+json',
   'X-GitHub-Api-Version': '2022-11-28',
-  'User-Agent': 'Vulqen',
+  'User-Agent': 'Orbomi',
   Authorization: `Bearer ${c.token}`,
 });
 const ghRepoPath = (repo) => repo.split('/').map(enc).join('/');
@@ -377,8 +377,8 @@ const linHeaders = (c) => ({
   Accept: 'application/json',
 });
 
-const LIN_VIEWER = 'query VulqenViewer { viewer { id name displayName email } }';
-const LIN_ISSUES = `query VulqenIssues {
+const LIN_VIEWER = 'query OrbomiViewer { viewer { id name displayName email } }';
+const LIN_ISSUES = `query OrbomiIssues {
   viewer {
     assignedIssues(first: ${MAX_TASKS}, filter: { state: { type: { nin: ["completed", "canceled"] } } }) {
       nodes {
@@ -389,10 +389,10 @@ const LIN_ISSUES = `query VulqenIssues {
     }
   }
 }`;
-const LIN_TEAM_DONE = `query VulqenDoneState($id: String!) {
+const LIN_TEAM_DONE = `query OrbomiDoneState($id: String!) {
   issue(id: $id) { id team { id states(filter: { type: { eq: "completed" } }) { nodes { id name position } } } }
 }`;
-const LIN_COMPLETE = `mutation VulqenComplete($id: String!, $stateId: String!) {
+const LIN_COMPLETE = `mutation OrbomiComplete($id: String!, $stateId: String!) {
   issueUpdate(id: $id, input: { stateId: $stateId }) { success }
 }`;
 
@@ -495,7 +495,7 @@ function notionSpec(db, doneProp) {
     if (!usable(done)) fail(`"${done.name}" must be a checkbox, or a status with a Complete group.`);
   } else {
     done = props.find((p) => p.type === 'checkbox') || props.find((p) => p.type === 'status' && notionCompleteOptions(p).length > 0);
-    if (!done) fail('Add a checkbox or a status property to this Notion database so Vulqen can mark tasks done.');
+    if (!done) fail('Add a checkbox or a status property to this Notion database so Orbomi can mark tasks done.');
   }
   const spec = { title: title ? title.name : '', mode: done.type, prop: done.name };
   if (done.type === 'status') {
@@ -685,7 +685,7 @@ async function fetchTasks(id, cfg) {
     return list.slice(0, MAX_TASKS);
   } catch (e) {
     const err = new Error(safeMessage(e, id, cfg));
-    err.code = 'VULQEN_INTEGRATION';
+    err.code = 'ORBOMI_INTEGRATION';
     throw err;
   }
 }
