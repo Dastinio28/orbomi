@@ -1,7 +1,7 @@
 {
   "name": "vulqen",
   "productName": "Vulqen",
-  "version": "0.8.7",
+  "version": "0.8.8",
   "description": "Vulqen, your focus companion on the desktop",
   "main": "main.js",
   "author": "Vulqen",

@@ -41,9 +41,8 @@ button,input,output{font:inherit;color:inherit}
 /* Hover: one pill slides from service to service (it springs a little), with a soft light that follows the cursor */
 #bar .hov{position:absolute;z-index:0;left:0;top:0;height:42px;width:42px;border-radius:50%;pointer-events:none;opacity:0;will-change:transform;
   background:linear-gradient(180deg,rgba(var(--hi-rgb),.8),rgba(var(--hi-rgb),.46));box-shadow:inset 0 1px 0 rgba(var(--hi-rgb),.95),0 0 0 .5px rgba(38,43,74,.09),0 2px 6px -3px rgba(38,43,74,.2);
-  transition:opacity .28s ease}   /* it moves on a spring along the arc (app.js) */
+  }   /* it moves, fades and grows on a spring along the arc (app.js) */
 #bar .hov::after{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(30px 26px at var(--sx,50%) var(--sy,0%),rgba(var(--hi-rgb),.95),transparent 72%);opacity:.7;transition:opacity .3s ease}
-#bar .hov.on{opacity:1}
 #bar button:hover span{transform:translateY(-.5px)}
 /* each icon does its own small thing, once, when the pointer arrives */
 #bar .ck{stroke-dasharray:6;stroke-dashoffset:0}
@@ -65,7 +64,7 @@ button,input,output{font:inherit;color:inherit}
 @keyframes vqBlink{0%,8%,100%{transform:none}4%{transform:scaleY(.15)}}
 #bar .knob{fill:#F3F4FC;transition:transform .45s var(--spring),fill .2s ease}
 #bar button.on .knob{fill:var(--ink)}
-#bar [data-act="app"]:hover .k1{transform:translateX(-4px)}
+#bar [data-act="app"] .pane{transition:transform .45s var(--spring)}#bar [data-act="app"]:hover .pane{transform:translate(1px,-1px)}
 #bar [data-act="app"]:hover .k2{transform:translateX(4px)}
 @keyframes vqDraw{from{stroke-dashoffset:6}}
 @keyframes vqSweep{to{transform:rotate(360deg)}}

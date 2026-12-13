@@ -37,7 +37,7 @@ const DEFAULTS = {
   /* 0.8.5: one global shortcut opens a small palette (F focus, T task, B break, A agent, V show/hide); the four old ones are optional */
   keys: { palette: "Control+Alt+Space", focus: "", task: "", brk: "", sleep: "" },
   /* 0.8: theme (time of day: light 7:00-21:00, dark after), focus sessions in a row, evening wrap-up, her arc */
-  theme: "time", chain: 1, wrapAt: "18:30", arc: ["focus", "tasks", "agents"],
+  theme: "time", chain: 1, wrapAt: "18:30", arc: ["focus", "tasks", "agents", "app"],
   /* 0.8.5: she steps aside when the cursor works near her; battery saver (off unless turned on); bubble kinds she stopped showing */
   stepAside: true, batterySaver: false, hush: []
 };
@@ -663,6 +663,13 @@ function migrate085() {
     if (u.keys && typeof u.keys === "object" && KEY_IDS.slice(1).every((k) => (u.keys[k] || "") === OLD_KEYS[k])) delete u.keys;
   }
   store.mig085 = true; saveStore();
+}
+/* 0.8.8: "App" (back to the Vulqen app) joins the bar; a bar chosen by hand gets it too while it has room */
+function migrate088() {
+  if (store.mig088) return;
+  const u = store.settings;
+  if (u && Array.isArray(u.arc) && !u.arc.includes("app") && u.arc.length < 5) u.arc = [...u.arc, "app"];
+  store.mig088 = true; saveStore();
 }
 /* what is installed on this PC, so the first-run setup only offers what is there (0.8.5) */
 function detectInstalled() {
@@ -1739,7 +1746,7 @@ app.whenReady().then(async () => {
   if (!LOCKED) return;
   store = loadStore();
   if (justMigrated) saveStore();
-  migrate085();
+  migrate085(); migrate088();
   setTimeout(removeOldInstall, LOGIN ? 30000 : 6000);                            // cheap check, off the start-up path
   if (store.migV !== VERSION) { setTimeout(migrateAutostart, LOGIN ? 32000 : 6500); store.migV = VERSION; saveStore(); }   // once per version
   for (const ev of ["lock-screen", "suspend"]) powerMonitor.on(ev, () => { locked = true; updatePause(); });
@@ -2363,7 +2370,15 @@ async function arcTest(out, { wait, js, shot }) {
         for (const k of [0, 0, 1, 1, 2, 2, 0, 1, 1]) r.toggle.push(k + ":" + (await click(k)));
         r.barStillOpen = await js(`__vulqenTest.info().bar ? true : false`);
         for (let k = 0; k < btns.length; k++) { win.webContents.sendInputEvent({ type: "mouseMove", x: btns[k][0], y: btns[k][1] }); await wait(380); await shot("arc-hover-" + k); }
-        win.webContents.sendInputEvent({ type: "mouseMove", x: 2, y: 2 }); await wait(300);
+        win.webContents.sendInputEvent({ type: "mouseMove", x: 2, y: 2 }); await wait(700);
+        // 0.8.8: a slow sweep along the buttons, then out of the bar: the pill glides, leans, then fades without stopping dead
+        r.sweep = []; const t0s = Date.now();
+        for (let i = 0; i <= 30; i++) { const q = await js(`__vulqenTest.arcPoint(${0.04 + 0.92 * i / 30})`); win.webContents.sendInputEvent({ type: "mouseMove", x: q[0], y: q[1] }); await wait(25); r.sweep.push({ t: Date.now() - t0s, ...(await js(`__vulqenTest.hovState()`)) }); if (i === 15) await shot("hover-sweep-mid"); }
+        win.webContents.sendInputEvent({ type: "mouseMove", x: 2, y: 2 }); r.leaveAt = Date.now() - t0s;
+        for (let i = 0; i < 30; i++) { await wait(25); r.sweep.push({ t: Date.now() - t0s, ...(await js(`__vulqenTest.hovState()`)) }); if (i === 4) await shot("hover-leave-100ms"); }
+        // the App button (default bar since 0.8.8) opens the Vulqen app with a real click
+        const ka = await js(`__vulqenTest.arc().indexOf("app")`);
+        if (ka >= 0) { await js(`__vulqenTest.bar(true)`); await wait(900); const q = btns[ka]; win.webContents.sendInputEvent({ type: "mouseDown", x: q[0], y: q[1], button: "left", clickCount: 1 }); await wait(40); win.webContents.sendInputEvent({ type: "mouseUp", x: q[0], y: q[1], button: "left", clickCount: 1 }); await wait(1500); r.appOpensHub = !!(hub && !hub.isDestroyed() && hub.isVisible()); if (hub && !hub.isDestroyed()) hub.hide(); await js(`__vulqenTest.bar(true)`); await wait(600); }
       }
       await js(`__vulqenTest.card("tasks")`); await wait(700); await shot("arc-card-" + name);
       const card = await js(`(() => { const e = document.getElementById("card-tasks").getBoundingClientRect(), b = document.getElementById("bar").getBoundingClientRect(); return { card: [Math.round(e.left), Math.round(e.top), Math.round(e.right), Math.round(e.bottom)], bar: [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)] }; })()`);
