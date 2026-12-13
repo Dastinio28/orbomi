@@ -315,3 +315,26 @@ html.dark #bubble.done{background:linear-gradient(165deg,rgba(38,74,70,.96),rgba
 html.dark #bubble.done::after{background:rgba(31,55,60,.96)}
 html.dark #bubble.done #bub-logo::after{box-shadow:0 0 0 1.5px rgba(34,39,70,.95),0 1px 3px -1px rgba(0,0,0,.5)}
 @media (prefers-reduced-motion:reduce){#bubble.done #bub-logo::after,#bub-logo .seal1{animation:none}}
+/* 0.8.5: one bubble at a time. Its buttons sit on one row: the action, a second answer (Deny), and "+N" for the words waiting their turn */
+.bub-acts{display:flex;align-items:center;gap:5px;margin-top:6px;flex-wrap:nowrap}
+#bubble:has(#bub-alt:not([hidden])){max-width:210px}
+.bub-acts:not(:has(button:not([hidden]))){display:none}
+#bubble .bub-acts #bub-act{display:inline-block;margin-top:0}
+#bub-alt{border:1px solid var(--edge);border-radius:999px;background:transparent;color:var(--ink);font-size:11px;font-weight:600;padding:4px 10px;cursor:pointer}
+#bub-alt:hover{background:rgba(127,140,200,.12)}
+#bub-more{margin-left:auto;border:0;border-radius:999px;background:rgba(40,41,71,.1);color:var(--ink);font-size:10.5px;font-weight:700;padding:3px 8px;cursor:pointer;font-variant-numeric:tabular-nums}
+#bub-more:hover{background:rgba(40,41,71,.18)}
+html.dark #bub-more{background:rgba(255,255,255,.12)}
+/* 0.8.5: she steps aside while the cursor works near her (main decides; clicks then pass through to the window behind) */
+#root #mascot,#root #drop{transition:opacity .22s ease}
+html.aside #mascot,html.aside #drop{opacity:.3}
+html.aside #bubble:not(.ui):not(.out){opacity:.35}
+@media (prefers-reduced-motion:reduce){#root #mascot,#root #drop{transition:none}}
+
+/* 0.8.5: quick keys, in her bubble (Ctrl+Alt+Space from any app) */
+#bubble.keys{max-width:210px;padding:5px;font-weight:600}
+#bubble.keys .txt{display:grid;gap:1px}
+#bubble.keys .kr{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;color:var(--ink);font:inherit;font-size:11.5px;padding:4px 7px;border-radius:9px;text-align:left;cursor:pointer;white-space:nowrap}
+#bubble.keys .kr:hover,#bubble.keys .kr:focus-visible{background:rgba(127,140,200,.16);outline:0}
+#bubble.keys kbd{flex:none;min-width:19px;height:19px;display:inline-grid;place-items:center;border-radius:6px;background:var(--solid);color:var(--on-solid);font:700 10.5px/1 inherit}
+#bubble.keys .bub-acts{display:none}

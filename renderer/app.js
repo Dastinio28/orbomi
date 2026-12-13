@@ -39,6 +39,7 @@ size3D();
 
 let firstFrame = false, running = true, paused = false, last = performance.now(), time = 0, lastLook = 0, lastMotion = -1e9, held = false;
 let loopQ = 0, loopT = 0;
+let SAVER = false;                           // 0.8.5: battery saver is on and the PC runs on battery (main says so)
 const isDrag = () => { try { return !!dragging; } catch (_) { return false; } };
 const vMoving = () => now0() - lastMotion < 1500 || !!v.fid || Math.abs(v.jigV) > 0.25 || Math.abs(v.jig) > 0.004 || v.sur > 0.04 || isDrag();
 const now0 = () => performance.now();
@@ -47,13 +48,13 @@ function queueLoop() {
   if (loopQ) return;
   if (!running || paused) { loopQ = -1; loopT = setTimeout(() => { loopQ = 0; queueLoop(); }, 250); return; }
   if (vMoving()) { loopQ = requestAnimationFrame((n) => { loopQ = 0; loop(n); }); return; }
-  loopQ = -1; loopT = setTimeout(() => { loopQ = requestAnimationFrame((n) => { loopQ = 0; loop(n); }); }, Math.max(0, 44 - (now0() - last)));
+  loopQ = -1; loopT = setTimeout(() => { loopQ = requestAnimationFrame((n) => { loopQ = 0; loop(n); }); }, Math.max(0, (SAVER ? 100 : 44) - (now0() - last)));
 }
 function wakeLoop() { if (loopQ === -1) { clearTimeout(loopT); loopQ = 0; } lastMotion = now0(); queueLoop(); }
 function loop(now) {
   queueLoop();
   const fast = now - lastMotion < 1500 || !!v.fid;            // full frame rate while she moves
-  if (!running || paused || now - last < (fast ? 12 : 40)) return;   // ~20 frames a second at rest, 60 while she moves
+  if (!running || paused || now - last < (fast ? 12 : SAVER ? 95 : 40)) return;   // ~20 frames a second at rest (10 on battery saver), 60 while she moves
   const dt = Math.min(0.06, (now - last) / 1000); last = now; time += dt;
   if (now - lastLook > 5000 && !held) v.lookT.set(Math.sin(time * 0.22) * 0.18, Math.sin(time * 0.17) * 0.07);
   if (S.base !== "repos") {
@@ -436,40 +437,178 @@ bar.addEventListener("click", (e) => {
 
 /* ---------- Speech bubble ---------- */
 let bubTimer = null;
-function say(text, ms = 3500, action = null, brand = "", tone = "") {
-  if (S.sleeping || tour.on) return;
-  if (!action && (!SET.bubbles || open.card)) return;
+function say(text, ms = 3500, action = null, brand = "", tone = "", opt = null) {
+  if (S.sleeping || tour.on) return false;
+  if (!action && (!SET.bubbles || open.card)) return false;
+  if (!(opt && opt.q) && Q.cur) { const c = Q.cur; Q.cur = null; qPark(c); }   // a direct word goes first; the waiting one comes back after
   if (action && open.card) setBar(false, true);
   clearTimeout(bubTimer);
+  bub.classList.remove("keys");
   bub.querySelector(".txt").textContent = text;
   bub.classList.toggle("done", tone === "done");
   setBubbleLogo(brand, tone === "done");
   const act = $("#bub-act");
-  if (action) { act.textContent = action.label; act.onclick = () => { hideBubble(); action.run(); }; act.hidden = false; bub.classList.add("ui"); }
+  if (action) { act.textContent = action.label; act.onclick = () => { hideBubble("act"); action.run(); }; act.hidden = false; bub.classList.add("ui"); }
   else { act.hidden = true; act.onclick = null; bub.classList.remove("ui"); }
+  const alt = $("#bub-alt"), al = opt && opt.alt;
+  if (al) { alt.textContent = al.label; alt.onclick = () => { hideBubble("act"); al.run(); }; alt.hidden = false; }
+  else { alt.hidden = true; alt.onclick = null; }
   bub.classList.remove("out");
+  qMore();
   layoutBubble();
-  if (ms) bubTimer = setTimeout(hideBubble, ms);
+  if (ms) bubTimer = setTimeout(() => hideBubble("time"), ms);
   sendRects();
+  return true;
 }
 function setBubbleLogo(brand, done) {
   const el = $("#bub-logo"), html = logoTile(brand, "bl") || (done ? '<span class="seal1"></span>' : "");
   el.innerHTML = html; el.hidden = !html; bub.classList.toggle("has-logo", !!html);
 }
-function hideBubble() { if (tour.on) return; bub.classList.add("out"); bub.classList.remove("ui"); sendRects(); }
+function hideBubble(why) {
+  if (tour.on) return;
+  const wasKeys = bub.classList.contains("keys") && !bub.classList.contains("out");
+  bub.classList.add("out"); bub.classList.remove("ui", "keys"); sendRects();
+  if (wasKeys && why !== "keysTask" && api.blurMe) api.blurMe();     // quick keys done: the keyboard goes back to the app in front
+  qGone(typeof why === "string" ? why : "");
+}
+
+/* ---------- 0.8.5: one bubble at a time ----------
+   Words from outside (agents, mail, calendar, offers) wait their turn by urgency: an agent that needs you, a meeting soon,
+   the end of a focus, an agent done, a mail. During a focus only the first two get through; the rest wait for its end.
+   "+N" shows the next one. A kind left unanswered five times in a row goes quiet: counted, summed up at most once an hour. */
+const PRIO = { wait: 5, event: 4, err: 3, focusEnd: 3, focusInfo: 3, done: 2, away: 2, wrap: 2, mail: 1, slot: 1, nudge: 1, summary: 0 };
+const HUSHABLE = ["mail", "event", "done", "focusEnd", "slot", "away", "nudge"];
+const HUSH_SAY = { mail: "new mail", event: "event reminders", done: "finished agents", focusEnd: "end-of-session offers", slot: "best-slot offers", away: "while-you-were-away news", nudge: "nudges" };
+const QUIET_W = { mail: ["email", "emails"], event: ["reminder", "reminders"], done: ["agent finished", "agents finished"], focusEnd: ["session ended", "sessions ended"], slot: ["slot offer", "slot offers"], away: ["away note", "away notes"], nudge: ["nudge", "nudges"] };
+const Q = { cur: null, list: [], held: [], t: 0, ign: {}, quiet: {}, quietAt: Date.now() };
+try { Q.ign = JSON.parse(localStorage.getItem("vq.ign") || "{}") || {}; } catch (_) { Q.ign = {}; }
+const saveIgn = () => { try { localStorage.setItem("vq.ign", JSON.stringify(Q.ign)); } catch (_) {} };
+function nsay(kind, key, text, ms, action, brand, tone, extra) { notify(Object.assign({ kind, key, text, ms, action: action || null, brand: brand || "", tone: tone || "" }, extra || {})); }
+function bubFree() { return bub.classList.contains("out") && !open.card && !isDrag() && !tour.on && !S.sleeping && !coach; }
+function notify(n) {
+  if (S.sleeping || tour.on) return;
+  n.prio = PRIO[n.kind] != null ? PRIO[n.kind] : 1; n.t = Date.now(); n.until = n.t + Math.max(90000, (n.ms || 6000) * 4);
+  if (HUSHABLE.includes(n.kind) && (SET.hush || []).includes(n.kind)) { Q.quiet[n.kind] = (Q.quiet[n.kind] || 0) + 1; return; }
+  if (n.key) { Q.list = Q.list.filter((x) => x.key !== n.key); Q.held = Q.held.filter((x) => x.key !== n.key); }
+  if (S.base === "focus" && n.prio < 4) { Q.held.push(n); qMore(); return; }
+  if (Q.cur && n.key && Q.cur.key === n.key) { Q.cur = null; qShow(n); return; }         // newer news about the same thing takes its place
+  if (Q.cur && n.prio > Q.cur.prio) { const c = Q.cur; Q.cur = null; qPark(c); qShow(n); return; }
+  if (!Q.cur && (bubFree() || (n.prio >= 5 && !open.card && !isDrag() && !coach && bub.classList.contains("out") === false && !bub.classList.contains("keys")))) { qShow(n); return; }
+  Q.list.push(n); qMore(); qSoon(1200);
+}
+function qShow(n) {
+  Q.cur = n; n.shownAt = Date.now();
+  if (!say(n.text, n.ms, n.action, n.brand, n.tone, { q: true, alt: n.alt })) { Q.cur = null; qSoon(); return; }
+  qMore();
+}
+function qPark(n) {
+  if (!n || Date.now() >= n.until) return;
+  n.ms = n.ms ? Math.max(5000, n.ms - (Date.now() - (n.shownAt || Date.now()))) : 0; Q.list.unshift(n);
+}
+function qGone(why) {
+  const n = Q.cur;
+  if (!n) { if (Q.list.length) qSoon(); qMore(); return; }
+  Q.cur = null;
+  if (HUSHABLE.includes(n.kind) && n.action) {
+    if (why === "time") { Q.ign[n.kind] = (Q.ign[n.kind] || 0) + 1; if (Q.ign[n.kind] >= 5) hushKind(n.kind); }
+    else if (why === "act") Q.ign[n.kind] = 0;
+    saveIgn();
+  }
+  if (why === "" && n.prio >= 4) qPark(n);      // pushed away by a card or a drag: an urgent word comes back after
+  qSoon();
+}
+function qSoon(ms) { clearTimeout(Q.t); if (Q.list.length) Q.t = setTimeout(qNext, ms || 700); }
+function qNext() {
+  const now = Date.now();
+  Q.list = Q.list.filter((x) => now < x.until);
+  if (!Q.list.length) { qMore(); return; }
+  if (Q.cur || !bubFree()) { Q.t = setTimeout(qNext, 1500); return; }
+  let k = 0; Q.list.forEach((x, i) => { if (x.prio > Q.list[k].prio) k = i; });
+  qShow(Q.list.splice(k, 1)[0]);
+}
+function qMore() {
+  const b = $("#bub-more"), n = Q.cur ? Q.list.length : 0;
+  b.hidden = !n; b.textContent = "+" + n; b.title = n ? n + " more waiting" : "";
+  if (Q.cur && !bub.classList.contains("out")) { bub.classList.toggle("ui", !!(Q.cur.action || n)); sendRects(); }
+}
+function qRelease() { if (Q.held.length) { Q.list.push(...Q.held); Q.held = []; qSoon(2600); } }
+function qStale() {
+  const waiting = (id) => AGL.some((a) => a.id === id && a.state === "wait");
+  const fresh = (x) => !(x.kind === "wait" && x.aid && !waiting(x.aid));
+  Q.list = Q.list.filter(fresh); Q.held = Q.held.filter(fresh);
+  if (Q.cur && !fresh(Q.cur) && !bub.classList.contains("out")) hideBubble("stale");
+  else qMore();
+}
+function hushKind(kind) {
+  Q.ign[kind] = 0; saveIgn();
+  const h = [...new Set([...(SET.hush || []), kind])]; SET.hush = h; api.setSettings({ hush: h });
+  setTimeout(() => say("I'll keep " + HUSH_SAY[kind] + " to myself from now on.", 12000, { label: "Keep showing them", run: () => { api.hushClear(kind); say("Back on.", 1800); } }), 450);
+}
+$("#bub-more").addEventListener("click", () => { hideBubble("skip"); clearTimeout(Q.t); Q.t = setTimeout(qNext, 120); });
+setInterval(() => {                               // what she kept quiet, summed up once an hour at most
+  const ks = Object.keys(Q.quiet).filter((k) => Q.quiet[k] > 0);
+  if (!ks.length || Date.now() - Q.quietAt < 3600000) return;
+  const parts = ks.map((k) => Q.quiet[k] + " " + (QUIET_W[k] || [k, k])[Q.quiet[k] > 1 ? 1 : 0]);
+  Q.quiet = {}; Q.quietAt = Date.now();
+  nsay("summary", "summary", "While I kept quiet: " + parts.join(", ") + ".", 9000, null);
+}, 60000);
+
+/* ---------- 0.8.5: quick keys. One shortcut from any app (Ctrl+Alt+Space by default) opens them; one letter does it ---------- */
+function urgentConv() {
+  const U = { wait: 0, err: 1, done: 2, run: 3 };
+  return CONVS.filter((c) => !c.agentOnly && (c.perm || c.state === "wait" || c.state === "err" || (c.unread && c.state === "done")))
+    .sort((a, b) => (a.perm ? -1 : 0) - (b.perm ? -1 : 0) || (U[a.state] == null ? 9 : U[a.state]) - (U[b.state] == null ? 9 : U[b.state]) || (b.t || 0) - (a.t || 0))[0] || null;
+}
+function keyRows() {
+  const c = urgentConv(), nm = c ? AG_SRC[c.src] || c.name || "Your agent" : "";
+  const ag = !c ? "Your agents" : c.perm || c.state === "wait" ? nm + " needs you" : c.state === "err" ? nm + " failed" : "See what " + nm + " did";
+  return [["F", S.base === "focus" ? "Stop the focus" : "Focus " + S.focusMin + " min", "focus"], ["T", "Add a task", "task"],
+    ["B", S.base === "pause" ? "End the break" : "Take a " + SET.breakMin + "-min break", "brk"], ["A", ag.length > 28 ? ag.slice(0, 27) + "…" : ag, "agent"], ["V", "Hide me", "sleep"]];
+}
+function showKeys() {
+  if (S.sleeping || tour.on) return;
+  if (open.bar) setBar(false, true);
+  if (Q.cur) { const c = Q.cur; Q.cur = null; qPark(c); }
+  clearTimeout(bubTimer);
+  const t = bub.querySelector(".txt"); t.textContent = "";
+  for (const [k, label, id] of keyRows()) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "kr"; b.dataset.k = id;
+    b.innerHTML = "<kbd></kbd><span></span>"; b.querySelector("kbd").textContent = k; b.querySelector("span").textContent = label;
+    b.addEventListener("click", () => keysDo(id)); t.append(b);
+  }
+  setBubbleLogo(""); $("#bub-act").hidden = true; $("#bub-alt").hidden = true; $("#bub-more").hidden = true;
+  bub.classList.remove("done", "out"); bub.classList.add("ui", "keys");
+  layoutBubble(); sendRects(); v.poke(); lastMotion = performance.now();
+  bubTimer = setTimeout(() => hideBubble("keys"), 8000);
+}
+function keysDo(id) {
+  hideBubble(id === "task" ? "keysTask" : "keys");
+  if (id === "focus") { if (S.base === "focus") stopFocus(); else startFocus(S.focusMin * 60000); }
+  else if (id === "task") quickAdd();
+  else if (id === "brk") { if (S.base === "pause") stopFocus(); else startBreak(SET.breakMin); }
+  else if (id === "agent") { const c = urgentConv(); if (c && !c.perm) api.convOpen(c.id); else setBarCard("agents"); }
+  else if (id === "sleep") goToSleep();
+}
+document.addEventListener("keydown", (e) => {
+  if (!bub.classList.contains("keys") || bub.classList.contains("out")) return;
+  if (e.key === "Escape") { e.preventDefault(); hideBubble("keys"); return; }
+  const id = { f: "focus", t: "task", b: "brk", a: "agent", v: "sleep" }[String(e.key || "").toLowerCase()];
+  if (id && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); keysDo(id); }
+});
 
 /* ---------- First-launch tour: four short steps in her own bubble ---------- */
 const TOUR = [
   { t: "Hi, I'm <b>Vulqen</b>. I live in this corner and keep your day on track." },
-  { t: "<b>Click me</b> to open my menu: today's tasks, a focus timer, your AI agents, music and the full app.", bar: true },
+  { t: "<b>Click me</b> to open my menu: a focus timer, today's tasks and your AI agents. <b>Double-click</b> opens the full app.", bar: true },
   { t: "<b>Start a focus</b> and I guard it. Open YouTube or Netflix mid-focus and I'll ask if you really want to." },
-  { t: "<b>Drag me</b> anywhere, or throw me. <b>Triple-click</b> or Ctrl+Alt+V puts me to sleep.", last: true }
+  { t: "<b>Drag me</b> anywhere, or throw me. <b>{keys}</b> gives you quick keys from any app. <b>Triple-click</b> puts me to sleep.", last: true }
 ];
 const tour = { on: false, i: 0 };
 function tourShow() {
   const st = TOUR[tour.i];
   setBubbleLogo("");
-  bub.querySelector(".txt").innerHTML = st.t;
+  const pk = String((SET.keys && SET.keys.palette) || "").replace(/Control/g, "Ctrl");
+  bub.querySelector(".txt").innerHTML = pk ? st.t.replace("{keys}", pk) : st.t.replace(/ <b>\{keys\}<\/b>[^.]*\./, "");
   $("#bub-act").hidden = true;
   document.querySelectorAll("#tour-dots i").forEach((d, k) => d.classList.toggle("on", k === tour.i));
   $("#tour-next").textContent = st.last ? "Set me up" : "Next";
@@ -622,7 +761,7 @@ function stopFocus() {
   S.chainN = 1; S.chainNext = false;
   if (S.base === "focus") { const el = (Date.now() - S.focusStart) / 60000; if (el >= 1) api.stat({ focusMin: el, completed: false, start: S.focusStart }); }
   if (coach) { stopCoach(); hideBubble(); }
-  S.base = "repos"; if (S.angry) calmDown(false); apply(); pushFocus();
+  S.base = "repos"; if (S.angry) calmDown(false); apply(); pushFocus(); qRelease();
 }
 $("#start").addEventListener("click", () => startFocus(S.focusMin * 60000));
 $("#fstop").addEventListener("click", stopFocus);
@@ -665,17 +804,17 @@ function tick() {
   if (S.base === "focus" && now >= S.focusEnd) {
     api.stat({ focusMin: S.focusDur / 60000, completed: true, start: S.focusStart });
     S.base = "repos"; if (S.angry) calmDown(false);
-    S.faitUntil = now + 3500; v.burst(true);
-    if (S.chainN > 1 && S.chainI < S.chainN) { S.chainNext = true; startBreak(SET.breakMin, true); say("Focus " + S.chainI + " of " + S.chainN + " done. " + SET.breakMin + "-minute break.", 4500); }
-    else if (S.chainN > 1) { const n = S.chainN; S.chainN = 1; S.chainNext = false; startBreak(15, true); say("All " + n + " done! Take 15 minutes.", 6000); }
-    else if (SET.autoBreak && S.focusDur >= 120000) { startBreak(SET.breakMin, true); say("Session complete. " + SET.breakMin + "-minute break.", 4000); }
-    else say("Session complete. Well done.", 9000, { label: "Take a " + SET.breakMin + "-min break", run: () => startBreak(SET.breakMin) });
+    S.faitUntil = now + 3500; v.burst(true); qRelease();
+    if (S.chainN > 1 && S.chainI < S.chainN) { S.chainNext = true; startBreak(SET.breakMin, true); nsay("focusInfo", "fe", "Focus " + S.chainI + " of " + S.chainN + " done. " + SET.breakMin + "-minute break.", 4500); }
+    else if (S.chainN > 1) { const n = S.chainN; S.chainN = 1; S.chainNext = false; startBreak(15, true); nsay("focusInfo", "fe", "All " + n + " done! Take 15 minutes.", 6000); }
+    else if (SET.autoBreak && S.focusDur >= 120000) { startBreak(SET.breakMin, true); nsay("focusInfo", "fe", "Session complete. " + SET.breakMin + "-minute break.", 4000); }
+    else nsay("focusEnd", "fe", "Session complete. Well done.", 9000, { label: "Take a " + SET.breakMin + "-min break", run: () => startBreak(SET.breakMin) });
     pushFocus();
   } else if (S.base === "pause" && now >= S.focusEnd && S.chainNext) {
     S.base = "repos"; startFocus(S.focusMin * 60000, S.chainI + 1);
   } else if (S.base === "pause" && now >= S.focusEnd) {
     S.base = "repos"; pushFocus(); v.poke();
-    say("Break's over. Ready for another round?", 12000, { label: "Focus " + S.focusMin + " min", run: () => startFocus(S.focusMin * 60000) });
+    nsay("focusEnd", "fe", "Break's over. Ready for another round?", 12000, { label: "Focus " + S.focusMin + " min", run: () => startFocus(S.focusMin * 60000) });
   }
   const d = SET.watch && S.distract && now > S.snoozeUntil;
   const limit = S.base === "focus" ? 1500 : S.base === "pause" ? Infinity : SET.watchAlways ? SET.graceMin * 60000 : Infinity;
@@ -817,8 +956,10 @@ function setBarCard(name) { const go = () => setCard(name); if (open.bar && !bar
 
 /* ---------- Music: the bar's play/pause, whenever the user wants ---------- */
 let MUS = { linked: false, playing: false, busy: false };
+let musLinked = null;
 function applyMusic(st) {
   if (st) MUS = st;
+  if (!!MUS.linked !== musLinked) { musLinked = !!MUS.linked; if (lastArc !== null) applyArc(); }
   const b = bar.querySelector('[data-act="music"]'); if (!b) return;
   b.classList.toggle("playing", !!MUS.playing); b.classList.toggle("busy", !!MUS.busy);
   b.title = !MUS.linked ? "Link a playlist in the app" : MUS.playing ? "Pause the music" : "Play your " + (MUS.name || "") + " playlist";
@@ -833,24 +974,36 @@ async function toggleMusic() {
 }
 api.onMusic(applyMusic);
 function agentSay(a) {
-  const who = VS.who(a) + (a.project ? " · " + a.project : ""), topic = a.topic ? ": “" + a.topic + "”" : "", brand = brandOfKind(a.kind);
+  const who = VS.who(a) + (a.project ? " · " + a.project : ""), topic = a.topic ? ": “" + a.topic + "”" : "", brand = brandOfKind(a.kind), key = "ag:" + a.id;
   const read = a.conv ? { label: "Open", run: () => api.convOpen(a.conv) } : null;
-  if (a.state === "wait" && a.perm) { v.poke(); lastMotion = performance.now(); say(who + " " + a.msg + ".", 15000, { label: "Answer", run: () => setBarCard("agents") }, brand); }
-  else if (a.state === "wait") { v.poke(); lastMotion = performance.now(); say(who + " needs you" + topic + ".", 9000, read, brand); }
-  else if (a.state === "done") say(who + (CHATS.has(a.kind) ? " replied" : " is done") + topic + (read ? "" : "."), read ? 12000 : 5000, read, brand, "done");
-  else if (a.state === "err") { v.poke(); say(who + " failed" + topic + ".", 7000, null, brand); }
+  if (a.state === "wait" && a.perm) {
+    v.poke(); lastMotion = performance.now();
+    const cv = CONVS.find((c) => c.id === a.conv), p = cv && cv.perm, w = p && p.what ? (p.what.length > 46 ? p.what.slice(0, 45) + "…" : p.what) : "";
+    const asks = p ? (p.tool === "Bash" ? " wants to run " : " wants to use " + p.tool + (w ? " on " : "")) + (w ? "“" + w + "”" : "") : " " + a.msg;
+    const answer = (ans) => async () => {                   // 0.8.5: answered from the bubble itself, the card is no longer needed
+      const c = CONVS.find((x) => x.id === a.conv), pid = c && c.perm && c.perm.id;
+      if (!pid) { setBarCard("agents"); return; }
+      const ok = await api.permDecide(pid, ans).catch(() => false);
+      if (ok) { c.perm = null; c.state = "run"; renderAgentsCard(); say(ans === "allow" ? "Allowed. " + VS.who(a) + " goes on." : "Denied. " + VS.who(a) + " knows.", 2600, null, brand); }
+      else say("That question is gone: answer it in " + (a.name || "Claude Code") + ".", 3200, null, brand);
+    };
+    nsay("wait", key, who + asks + ".", 30000, { label: "Allow once", run: answer("allow") }, brand, "", { alt: { label: "Deny", run: answer("deny") }, aid: a.id });
+  }
+  else if (a.state === "wait") { v.poke(); lastMotion = performance.now(); nsay("wait", key, who + " needs you" + topic + ".", 12000, read, brand, "", { aid: a.id }); }
+  else if (a.state === "done") nsay("done", key, who + (CHATS.has(a.kind) ? " replied" : " is done") + topic + (read ? "" : "."), read ? 12000 : 5000, read, brand, "done");
+  else if (a.state === "err") { v.poke(); nsay("err", key, who + " failed" + topic + ".", 7000, null, brand); }
 }
 function awaySay(c) {
   const f = c.first || {}, who = f.name || "Your agent";
   const txt = c.n > 1 ? "While you were away, your agents finished " + c.n + " tasks." : "While you were away, " + who + " finished" + (f.title ? ": “" + f.title + "”" : ".");
   const kinds = [...new Set((c.all || [f]).map((x) => x && x.src).filter(Boolean))];
-  say(txt, 20000, { label: c.n > 1 ? "See them" : "Open", run: () => (c.n > 1 ? setBarCard("agents") : api.convOpen(f.id)) }, kinds.length === 1 ? kinds[0] : "", "done");
+  nsay("away", "away", txt, 20000, { label: c.n > 1 ? "See them" : "Open", run: () => (c.n > 1 ? setBarCard("agents") : api.convOpen(f.id)) }, kinds.length === 1 ? kinds[0] : "", "done");
 }
 setInterval(tick, 500);
 api.onForeground(handleForeground);
 function goToSleep() { setBar(false, true); hideBubble(); api.sleep(); }
 
-/* ---------- Mouse: click = bar, drag = carry her (physics run by the main process), triple-click = sleep ---------- */
+/* ---------- Mouse: click = bar, double-click = the app, drag = carry her (physics run by the main process), triple-click = sleep ---------- */
 function overMascot(e) {
   const r = canvas.getBoundingClientRect();
   return Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height * 0.47)) < G.ms * 0.345;
@@ -892,7 +1045,11 @@ canvas.addEventListener("pointerup", (e) => {
   else {
     v.poke(); clicks++; clearTimeout(clickTimer);
     if (clicks >= 3) { clicks = 0; goToSleep(); }
-    else clickTimer = setTimeout(() => { clicks = 0; if (!barBusy) setBar(!open.bar); }, 250);
+    else clickTimer = setTimeout(() => {                    // 0.8.5: one click = her bar, two = the full app
+      const n = clicks; clicks = 0;
+      if (n === 2) { if (open.bar) setBar(false, true); api.openHub(); }
+      else if (!barBusy) setBar(!open.bar);
+    }, 250);
   }
   down = null; dragging = false; canvas.style.cursor = "grab";
 });
@@ -952,11 +1109,13 @@ api.onFocusMin((m) => setFocusMin(m, false));
 if (api.onAgents) api.onAgents((list) => {
   AGL = Array.isArray(list) ? list : [];
   v.setAgents(AGL.map((a) => ({ id: a.id, kind: a.kind, name: a.name, state: a.state, tag: a.tag, n: a.n })));
+  satStill(); qStale();
   lastMotion = performance.now();
   if (satOver && !agentOf(satOver)) satHide(); else if (satOver) satRefresh(true);
   renderAgentsCard();
 });
 
+function satStill() { v.satStill = SAVER && !AGL.some((a) => a.state === "run"); }
 /* ---------- M1/M2: point at a satellite = what it is; click = back to that conversation; right-click = its page in the app ---------- */
 let AGL = [], satHit = [], satOver = null, satSig = "";
 const satlab = $("#satlab");
@@ -1046,8 +1205,8 @@ api.onTasks((t) => { tasks = Array.isArray(t) ? t : []; renderTasks(); });
 let starterTasks = false;
 api.onCommand((c) => {
   if (c.type === "focus") { setFocusMin(c.min, false); startFocus(c.min * 60000, 0, c.task || ""); if (c.slot) say("Your best slot. " + c.min + " minutes, starting now.", 4000); }
-  else if (c.type === "slot") say("You focus best " + c.from + ":00–" + c.to + ":00. Hold that slot for a focus?", 20000, { label: "Hold it", run: () => { api.slotHold(); v.poke(); say("Held. Your focus starts at " + c.from + ":00.", 4000); } });
-  else if (c.type === "wrap") { v.fidget("stretch"); lastMotion = performance.now(); say("Day's end: " + c.done + " done, " + c.left + " left.", 30000, { label: "Wrap up", run: () => api.openHub("wrap") }); }
+  else if (c.type === "slot") nsay("slot", "slot", "You focus best " + c.from + ":00–" + c.to + ":00. Hold that slot for a focus?", 20000, { label: "Hold it", run: () => { api.slotHold(); v.poke(); say("Held. Your focus starts at " + c.from + ":00.", 4000); } });
+  else if (c.type === "wrap") { v.fidget("stretch"); lastMotion = performance.now(); nsay("wrap", "wrap", (c.done || c.left ? "Day's end: " + c.done + " done, " + c.left + " left." : "Day's end.") + (c.wait >= 1 ? " Your agents waited " + c.wait + " min for you." : ""), 30000, { label: "Wrap up", run: () => api.openHub("wrap") }); }
   else if (c.type === "goodnight") { setBar(false, true); v.fidget("yawn"); lastMotion = performance.now(); setTimeout(() => say("Good night. See you tomorrow.", 5000), 400); }
   else if (c.type === "stopfocus") stopFocus();
   else if (c.type === "say") say(c.text, 7000);
@@ -1060,13 +1219,16 @@ api.onCommand((c) => {
   else if (c.type === "celebrate") celebrate();
   else if (c.type === "agent") agentSay(c.a);
   else if (c.type === "away") awaySay(c);
-  else if (c.type === "mail") { v.poke(); lastMotion = performance.now(); const m = c.m || {}; say((c.more ? (c.more + 1) + " new emails. First, from " : "New email from ") + m.from + ": “" + m.subject + "”", 9000, m.url ? { label: "Open", run: () => api.mailOpen(m.url) } : { label: "See", run: () => api.openHub("mail") }, m.kind === "google" ? "gmail" : m.kind === "microsoft" || m.kind === "outlook" ? "outlook" : "mail"); }
-  else if (c.type === "event") { const e = c.e || {}; v.poke(); lastMotion = performance.now(); say((e.inMin ? "In " + e.inMin + " min: " : "Starting now: ") + e.title + (e.where && !/^https?:/.test(e.where) ? " · " + e.where : "") + (c.focus ? ". Wrap up your focus." : "."), e.inMin ? 12000 : 20000, e.join ? { label: "Join", run: () => api.mailOpen(e.join) } : { label: "See", run: () => api.openHub("mail") }, e.brand || "calendar"); }
+  else if (c.type === "mail") { v.poke(); lastMotion = performance.now(); const m = c.m || {}; nsay("mail", "mail", (c.more ? (c.more + 1) + " new emails. First, from " : "New email from ") + m.from + ": “" + m.subject + "”", 9000, m.url ? { label: "Open", run: () => api.mailOpen(m.url) } : { label: "See", run: () => api.openHub("mail") }, m.kind === "google" ? "gmail" : m.kind === "microsoft" || m.kind === "outlook" ? "outlook" : "mail"); }
+  else if (c.type === "event") { const e = c.e || {}; v.poke(); lastMotion = performance.now(); nsay("event", "ev:" + (e.title || ""), (e.inMin ? "In " + e.inMin + " min: " : "Starting now: ") + e.title + (e.where && !/^https?:/.test(e.where) ? " · " + e.where : "") + (c.focus ? ". Wrap up your focus." : "."), e.inMin ? 12000 : 20000, e.join ? { label: "Join", run: () => api.mailOpen(e.join) } : { label: "See", run: () => api.openHub("mail") }, e.brand || "calendar"); }
   else if (c.type === "musiclinked") say("Got your " + c.name + " playlist. Play it from here.", 5000, null, c.id || (BR ? BR.id(c.name) : ""));
   else if (c.type === "caught") { v.poke(); lastMotion = performance.now(); say("I blocked " + c.name + ". Back to it.", 3500, null, BR ? BR.id(c.key) || BR.id(c.name) : ""); }
   else if (c.type === "quickadd") quickAdd();
+  else if (c.type === "keys") showKeys();
+  else if (c.type === "power") { SAVER = !!c.saver; satStill(); }
+  else if (c.type === "aside") { document.documentElement.classList.toggle("aside", !!c.on); if (c.on && satOver) satHide(); }
   else if (c.type === "break") startBreak(SET.breakMin);
-  else if (c.type === "review") say("Your weekly review is ready.", 15000, { label: "Open", run: () => api.openHub("review") });
+  else if (c.type === "review") nsay("nudge", "review", "Your weekly review is ready.", 15000, { label: "Open", run: () => api.openHub("review") });
   else if (c.type === "gate") {
     if (c.state === "shown") { if (!S.angry) { S.angry = true; v.poke(); } hideBubble(); }
     else if (c.state === "back") { S.snoozeUntil = 0; calmDown(true); }
@@ -1152,7 +1314,7 @@ DARK_Q.addEventListener("change", applyTheme); setInterval(applyTheme, 30000);
 /* M5: the arc holds the buttons chosen in the app (3 to 5), in the app's order */
 let lastArc = null;
 function applyArc() {
-  const all = [...bar.querySelectorAll("[data-act]")], ids = Array.isArray(SET.arc) && SET.arc.length >= 3 ? SET.arc : ["tasks", "focus", "agents", "music", "app"];
+  const all = [...bar.querySelectorAll("[data-act]")], ids = (Array.isArray(SET.arc) && SET.arc.length >= 3 ? SET.arc : ["focus", "tasks", "agents"]).filter((id) => id !== "music" || MUS.linked);   // 0.8.5: Music shows once a playlist is linked
   all.forEach((b) => { b.hidden = !ids.includes(b.dataset.act); });
   ids.forEach((id) => { const b = all.find((x) => x.dataset.act === id); if (b) bar.append(b); });
   btns = ids.map((id) => all.find((x) => x.dataset.act === id)).filter(Boolean);
@@ -1178,7 +1340,31 @@ Object.assign(window.__vulqenTest, {
   stopNow: () => { stopFocus(); return { base: S.base, i: S.chainI, n: S.chainN }; },
   rhythm: (h, n = 80) => { const was = v.hourFn; v.hourFn = () => h; const c = {}; for (let k = 0; k < n; k++) { v.fid = null; v.nextFid = -1; v.dozeUntil = 0; v.dozeWake = false; v.drowsy = 0; v.update(0.001, time); c[v.lastRhythm] = (c[v.lastRhythm] || 0) + 1; } v.hourFn = was; v.fid = null; v.dozeUntil = 0; v.dozeWake = false; v.nextFid = time + 30; return c; },
   bubble: () => ({ shown: !bub.classList.contains("out"), text: bub.querySelector(".txt").textContent, act: $("#bub-act").hidden ? "" : $("#bub-act").textContent }),
-  bubbleAct: () => { const b = $("#bub-act"); if (b.hidden) return false; b.click(); return true; }
+  bubbleAct: () => { const b = $("#bub-act"); if (b.hidden) return false; b.click(); return true; },
+  /* 0.8.5 */
+  notify: (n) => { notify(Object.assign({ key: "", ms: 6000, action: null, brand: "", tone: "" }, n)); return { cur: Q.cur && Q.cur.kind, list: Q.list.map((x) => x.kind), held: Q.held.map((x) => x.kind) }; },
+  queue: () => ({ cur: Q.cur && Q.cur.kind, text: bub.querySelector(".txt").textContent, list: Q.list.map((x) => x.kind), held: Q.held.map((x) => x.kind), more: $("#bub-more").hidden ? "" : $("#bub-more").textContent, alt: $("#bub-alt").hidden ? "" : $("#bub-alt").textContent, ign: Object.assign({}, Q.ign), quiet: Object.assign({}, Q.quiet), shown: !bub.classList.contains("out") }),
+  more: () => { const b = $("#bub-more"); if (b.hidden) return false; b.click(); return true; },
+  expire: () => { clearTimeout(bubTimer); hideBubble("time"); return Object.assign({}, Q.ign); },
+  qReset: () => { Q.list = []; Q.held = []; Q.cur = null; Q.ign = {}; Q.quiet = {}; saveIgn(); clearTimeout(Q.t); hideBubble(); return true; },
+  keys: () => { showKeys(); return [...bub.querySelectorAll(".kr")].map((b) => b.textContent); },
+  keyPress: (k) => { document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })); return { keys: bub.classList.contains("keys") && !bub.classList.contains("out"), card: open.card, base: S.base, sleeping: S.sleeping }; },
+  clickSim: async (n) => {              // n clicks on her body, as the real mouse does it
+    const r = canvas.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height * 0.45;
+    for (let i = 0; i < n; i++) { canvas.dispatchEvent(new PointerEvent("pointerdown", { button: 0, clientX: x, clientY: y, screenX: x, screenY: y, pointerId: 1, bubbles: true })); await wait(40); canvas.dispatchEvent(new PointerEvent("pointerup", { button: 0, clientX: x, clientY: y, screenX: x, screenY: y, pointerId: 1, bubbles: true })); await wait(60); }
+    await wait(420); return { bar: open.bar, card: open.card, clicks };
+  },
+  dragSimMe: async (dx) => {           // press, hold and move: she follows (main drags her)
+    const r = canvas.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height * 0.45;
+    canvas.dispatchEvent(new PointerEvent("pointerdown", { button: 0, clientX: x, clientY: y, screenX: 500, screenY: 500, pointerId: 1, bubbles: true }));
+    await wait(30);
+    for (let k = 1; k <= 5; k++) { canvas.dispatchEvent(new PointerEvent("pointermove", { button: 0, clientX: x + k * dx / 5, clientY: y, screenX: 500 + k * dx / 5, screenY: 500, pointerId: 1, bubbles: true })); await wait(20); }
+    const was = dragging;
+    canvas.dispatchEvent(new PointerEvent("pointerup", { button: 0, clientX: x + dx, clientY: y, screenX: 500 + dx, screenY: 500, pointerId: 1, bubbles: true }));
+    return { dragging: was, bar: open.bar };
+  },
+  aside: () => document.documentElement.classList.contains("aside"),
+  saver: () => ({ saver: SAVER, still: !!v.satStill })
 });
 
 })();

@@ -18,6 +18,7 @@ try {
   const CloseHandle = k.func("bool __stdcall CloseHandle(void* h)");
   const ShowWindow = u.func("bool __stdcall ShowWindow(void* hWnd, int cmd)");
   const IsWindow = u.func("bool __stdcall IsWindow(void* hWnd)");
+  const GetAsyncKeyState = u.func("int16_t __stdcall GetAsyncKeyState(int vKey)");
   const SendMessageTimeoutW = u.func("intptr_t __stdcall SendMessageTimeoutW(intptr_t hWnd, uint32_t msg, uintptr_t wParam, const char16_t* lParam, uint32_t flags, uint32_t timeout, _Out_ uintptr_t* result)");
   const buf = new Uint16Array(512), cls = new Uint16Array(128), pid = [0], rect = {};
   const str = (b, n) => String.fromCharCode.apply(null, b.subarray(0, Math.max(0, n)));
@@ -47,6 +48,8 @@ try {
     },
     // "Back to work": the distracting window goes down to the taskbar (SW_MINIMIZE)
     minimize(h) { try { return !!h && IsWindow(h) && ShowWindow(h, 6); } catch (_) { return false; } },
+    // a mouse button held down right now (0.8.5: she lets a drag that started elsewhere pass through her)
+    buttons() { try { return (GetAsyncKeyState(0x01) & 0x8000) !== 0 || (GetAsyncKeyState(0x02) & 0x8000) !== 0; } catch (_) { return false; } },
     // tell running programs that the user's PATH changed (WM_SETTINGCHANGE "Environment")
     envChanged() { try { SendMessageTimeoutW(0xffff, 0x1A, 0, "Environment", 0x0002, 3000, [0]); return true; } catch (_) { return false; } }
   };

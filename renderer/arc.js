@@ -3,7 +3,8 @@
    under her (the timer and what she holds). Screen angles, y down: 0 = right, PI/2 = under her. */
 (function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(); else root.VQArc = make(); })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
-  const PITCH = 44, BAND = 24, MIN_SPAN = 2.0;            // buttons 44 px apart along the curve; never squeezed into less than ~115°
+  const PITCH = 44, BAND = 24, MIN_SPAN = 2.0;            // buttons 44 px apart along the curve; five never squeezed into less than ~115°,
+                                                         // fewer get a shorter arc (MIN_SPAN shared out per gap), so three buttons sit on a short bar
   function shape(ms) {
     const gap = 8 + ms * 0.06;                             // room between her and the glass
     return { rt: ms * 0.31 + gap + BAND, rs: ms * 0.40 + gap + BAND, rb: ms * 0.50 + gap + BAND, w: BAND };
@@ -26,12 +27,13 @@
      her head (under her feet when the arc opens downwards), its middle on the diagonal away from the corner. */
   function layout(ms, left, up, n = 5) {
     const s = shape(ms), beta = Math.atan2(up ? -1 : 1, left ? -1 : 1), sg = left === up ? 1 : -1, mid = (n - 1) / 2;
-    let L = PITCH, angles = [];
+    let L = n >= 5 ? PITCH : PITCH + 6, angles = [];   // fewer buttons: a little more air, their labels never touch
+    const minSpan = MIN_SPAN * Math.max(1, n - 1) / 4;
     for (let k = 0; k < 2; k++) {
       angles = []; for (let i = 0; i < n; i++) angles.push(walk(s, beta, sg * (mid - i) * L));
       const span = Math.abs(angles[0] - angles[n - 1]);
-      if (span >= MIN_SPAN || n < 2) break;
-      L *= MIN_SPAN / span;
+      if (span >= minSpan || n < 2) break;
+      L *= minSpan / span;
     }
     return { s, beta, sg, angles, a0: angles[0], a1: angles[n - 1], w: s.w };
   }

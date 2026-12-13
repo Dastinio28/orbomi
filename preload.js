@@ -126,5 +126,9 @@ contextBridge.exposeInMainWorld("vulqen", {
   slotDrop: () => send("slot:drop"),
   goodNight: () => send("goodnight"),
   breakStart: () => send("break:start"),
-  onSlot: (cb) => on("slot", cb)
+  onSlot: (cb) => on("slot", cb),
+  /* 0.8.5: what is installed (first-run setup), bubble kinds she quieted by herself */
+  detect: () => ipcRenderer.invoke("detect:get"),
+  hushClear: (kind) => send("hush:clear", kind || ""),
+  blurMe: () => send("blur:me")
 });

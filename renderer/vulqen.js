@@ -274,8 +274,8 @@ class Vulqen{
       const p=this.sat.get(a.id);
       if(a.st==="done"&&!a.anon){if(p){this.sat.delete(a.id);if(p.st!=="done")this.absorb(p);else this.dropSat(p);}return;}
       keep.add(a.id);
-      if(p){p.n=a.n;if(p.st!==a.st||p.letter!==a.letter||p.num!==a.num){p.st=a.st;p.letter=a.letter;p.num=a.num;this.paintSat(p);}return;}
-      const s={id:a.id,st:a.st,letter:a.letter,num:a.num,n:a.n,ang:null,tgt:0,grow:0};
+      if(p){p.n=a.n;if(p.st!==a.st&&a.st==="wait")p.w0=this.tNow||0;if(p.st!==a.st||p.letter!==a.letter||p.num!==a.num){p.st=a.st;p.letter=a.letter;p.num=a.num;this.paintSat(p);}return;}
+      const s={id:a.id,st:a.st,letter:a.letter,num:a.num,n:a.n,ang:null,tgt:0,grow:0,w0:this.tNow||0,ph:0};
       s.m=new T.Mesh(this.satGeo,new T.MeshPhysicalMaterial({roughness:.22,metalness:0,clearcoat:1,clearcoatRoughness:.1,envMapIntensity:1.25}));
       s.l=new T.Sprite(new T.SpriteMaterial({transparent:true,depthWrite:false}));s.l.renderOrder=6;s.l.scale.setScalar(this.SAT_R*1.5);
       s.b=new T.Sprite(new T.SpriteMaterial({transparent:true,depthWrite:false}));s.b.renderOrder=7;s.b.visible=false;this.world.add(s.b);
@@ -448,11 +448,13 @@ class Vulqen{
     this.ringB.rotation.z-=dt*(c.ringSpd*.6+3*F.spin);
     this.world.updateMatrixWorld(true);if(!this.obs)this.buildObs();this.rigInv.copy(this.rig.matrixWorld).invert();this.obs.forEach(o=>o.M.multiplyMatrices(this.rigInv,o.g.matrixWorld));
     /* 0.7.10: the halo carries its planets slowly round (one turn in about 90 s, the way the halo spins); it holds still while one is pointed at */
-    this.satGo=(this.satGo==null?1:this.satGo)+((this.satHover?0:1)-(this.satGo==null?1:this.satGo))*(1-Math.exp(-dt*5));this.satPhase=((this.satPhase||0)-dt*this.SAT_SPIN*this.satGo)%(Math.PI*2);
+    this.tNow=t;this.satGo=(this.satGo==null?1:this.satGo)+((this.satHover||this.satStill?0:1)-(this.satGo==null?1:this.satGo))*(1-Math.exp(-dt*5));this.satPhase=((this.satPhase||0)-dt*this.SAT_SPIN*this.satGo)%(Math.PI*2);
     this.sat.forEach((p,id)=>{let d=p.tgt-p.ang;d=Math.atan2(Math.sin(d),Math.cos(d));p.ang+=d*(1-Math.exp(-dt*3));p.grow=Math.min(1,p.grow+dt*2.2);
       const a=p.ang+this.satPhase+.03*Math.sin(t*.7+p.tgt*3),R=this.SAT_RING*(1-this.SAT_TOP*Math.pow(Math.max(0,Math.sin(a)),4));p.m.position.set(Math.cos(a)*R,Math.sin(a)*R,0);
       p.hv=(p.hv||1)+((this.satHover===id?1.25:1)-(p.hv||1))*(1-Math.exp(-dt*14));   /* M1: the pointed satellite swells a little */
-      const g=1-Math.pow(1-p.grow,3),pul=p.st==="wait"?1+.2*Math.abs(Math.sin(t*3.6)):p.st==="err"?1+.05*Math.sin(t*20):1;p.kk=(p.kk||p.k||1)+((p.k||1)-(p.kk||p.k||1))*(1-Math.exp(-dt*4));p.m.scale.setScalar(Math.max(.001,g*pul*p.hv*p.kk*Math.min(this.satClear(p.m),this.satEdge(p.m))));this.satLetter(p,true);});
+      /* 0.8.5: the longer an agent waits for you, the fuller its planet and the quicker its pulse (up to 5 min); never past the old peak, so it clears her props */
+      const wk=p.st==="wait"?Math.min(1,Math.max(0,t-(p.w0==null?t:p.w0))/300):0;if(p.st==="wait")p.ph=(p.ph||0)+dt*3.6*(1+1.1*wk);
+      const g=1-Math.pow(1-p.grow,3),pul=p.st==="wait"?(1+.08*wk)*(1+(1.2/(1+.08*wk)-1)*Math.abs(Math.sin(p.ph))):p.st==="err"?1+.05*Math.sin(t*20):1;p.kk=(p.kk||p.k||1)+((p.k||1)-(p.kk||p.k||1))*(1-Math.exp(-dt*4));p.m.scale.setScalar(Math.max(.001,g*pul*p.hv*p.kk*Math.min(this.satClear(p.m),this.satEdge(p.m))));this.satLetter(p,true);});
     for(let i=this.absorbing.length-1;i>=0;i--){const A=this.absorbing[i],s=A.s,e=t-A.t0;
       if(A.kind==="fade"){const q=Math.min(1,e/.35);s.m.scale.setScalar(Math.max(.001,A.sc*(1-q)));this.satLetter(s,q<1);if(q>=1){this.disposeSat(s);this.absorbing.splice(i,1);}continue;}
       const q=Math.min(1,Math.max(0,(e-.15)/.85)),k=q*q*(3-2*q);s.m.position.copy(A.from).lerp(this.satV.set(0,.02,0),k);s.m.scale.setScalar(Math.max(.001,A.sc*(1-.82*k)));this.satLetter(s,k<.45);

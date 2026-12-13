@@ -3,7 +3,8 @@
    distractions she caught). Nothing here leaves the PC. */
 const DAY = 864e5, H0 = 7, H1 = 22;                    // heatmap hours 7:00 to 21:59
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const pretty = (k) => { k = String(k || ""); return k ? k.charAt(0).toUpperCase() + k.slice(1) : "A site"; };
+const NAMES = { youtube: "YouTube", tiktok: "TikTok", "prime video": "Prime Video", "disney+": "Disney+", "9gag": "9GAG", linkedin: "LinkedIn", x: "X" };
+const pretty = (k) => { k = String(k || ""); return NAMES[k] || (k ? k.charAt(0).toUpperCase() + k.slice(1) : "A site"); };
 
 function weekStart(d) { const t = new Date(d); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return t.getTime(); }
 /* minutes of focus per [weekday][hour] between from and to (sessions split across hour boundaries) */
@@ -24,6 +25,25 @@ function grid(log, from, to) {
   return { g, total, sessions, long };
 }
 const dayKey = (t) => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+/* 0.8.6: time on each distracting site or app, per day of the week (seconds, measured by the main process), with the
+   times she caught it. The 6 that took the most time, and the week before for comparison. */
+function distractWeek(store, from) {
+  const per = {}, days = (store.stats || {}).days || {};
+  const add = (k, i, sec, n) => { const o = per[k] || (per[k] = { key: k, name: pretty(k), sec: 0, count: 0, days: new Array(7).fill(0) }); o.sec += sec; o.count += n; if (i >= 0) o.days[i] += sec; };
+  let total = 0, prev = 0;
+  for (let i = 0; i < 7; i++) {
+    const a = new Date(from); a.setDate(a.getDate() + i);
+    const dis = (days[dayKey(a.getTime())] || {}).dis || {};
+    for (const k in dis) { const v = Number(dis[k]) || 0; if (v > 0) { add(k, i, v, 0); total += v; } }
+    const b = new Date(from); b.setDate(b.getDate() + i - 7);
+    const dp = (days[dayKey(b.getTime())] || {}).dis || {};
+    for (const k in dp) prev += Number(dp[k]) || 0;
+  }
+  for (const [t, k] of store.distractLog || []) if (t >= from && t < from + 7 * DAY && k) add(k, -1, 0, 1);
+  const top = Object.values(per).sort((x, y) => y.sec - x.sec || y.count - x.count).slice(0, 6)
+    .map((o) => ({ key: o.key, name: o.name, min: Math.round(o.sec / 60), count: o.count, days: o.days.map((v) => Math.round(v / 60)) }));
+  return { min: Math.round(total / 60), prevMin: Math.round(prev / 60), top };
+}
 // minutes and sessions per day: the focus log, or the daily stats when they say more (days logged before 0.7 kept no hours)
 function daily(store, from) {
   const out = [];
@@ -62,6 +82,7 @@ function compute(store, now = Date.now(), back = 0) {
   for (const [t, k] of store.distractLog || []) if (t >= from && t < to && k) counts[k] = (counts[k] || 0) + 1;
   const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
   const interrupter = top ? { key: top[0], name: pretty(top[0]), count: top[1] } : null;
+  const dw = distractWeek(store, from);
   const total = Math.round(cur.total), prevTotal = Math.round(prev.total);
   const avg = cur.sessions ? Math.round(cur.total / cur.sessions) : 0;
   const trend = prevTotal ? Math.round((total - prevTotal) / prevTotal * 100) : null;
@@ -73,12 +94,14 @@ function compute(store, now = Date.now(), back = 0) {
     const blocked = (store.sitesNow || []).includes(interrupter.key);
     tips.push({ k: "interrupter", t: interrupter.name + " pulled you away " + interrupter.count + " times. " + (blocked ? "Keep it blocked during a focus." : "Add it to your blocked sites.") });
   }
+  if (dw.top[0] && dw.top[0].min >= 30 && !(interrupter && interrupter.count >= 2 && interrupter.key === dw.top[0].key))
+    tips.push({ k: "time", t: dw.top[0].name + " took " + (dw.top[0].min >= 90 ? Math.round(dw.top[0].min / 6) / 10 + " h" : dw.top[0].min + " min") + " of your week. Block it during a focus." });
   if (cur.sessions >= 3 && avg < 20) tips.push({ k: "short", t: "Your sessions average " + avg + " min. Try one 25-min focus first thing tomorrow." });
   else if (cur.sessions >= 3 && avg >= 50) tips.push({ k: "long", t: "Long sessions, " + avg + " min on average. Take the breaks: they keep the next one going." });
   if (trend != null && trend <= -20) tips.push({ k: "down", t: Math.abs(trend) + "% less focus than the week before. Book two sessions in your calendar for tomorrow." });
   else if (trend != null && trend >= 10) tips.push({ k: "up", t: "Up " + trend + "% on the week before. Same rhythm next week." });
 
-  return { from, to, back: Math.max(0, back | 0), current: from === thisWeek, older: isFinite(firstLog) && firstLog < from, daily: days, todayIdx: (new Date(now).getDay() + 6) % 7, total, prevTotal, trend, sessions: cur.sessions, avg, longest: Math.round(cur.long), heat, max, hours: [H0, H1], days: DOW, best, interrupter, distractions: Object.values(counts).reduce((a, b) => a + b, 0), tips: tips.slice(0, 3) };
+  return { from, to, back: Math.max(0, back | 0), current: from === thisWeek, older: isFinite(firstLog) && firstLog < from, daily: days, todayIdx: (new Date(now).getDay() + 6) % 7, total, prevTotal, trend, sessions: cur.sessions, avg, longest: Math.round(cur.long), heat, max, hours: [H0, H1], days: DOW, best, interrupter, distractions: Object.values(counts).reduce((a, b) => a + b, 0), distract: dw, tips: tips.slice(0, 3) };
 }
 /* F4 (0.8): the two-hour slot where focus went best over the last 14 days; null without enough history */
 function bestSlot(store, now = Date.now()) {

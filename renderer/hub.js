@@ -103,26 +103,80 @@ function idleLine() {
   return WEB ? "Hi. Ready when you are." : "Hi. I'm on your desktop.";
 }
 
-/* ---------- Navigation ---------- */
+/* ---------- Navigation (0.8.5): four places, each a group of pages switched by sub-tabs ----------
+   Every old page name still works in go(): main, deep links and the palette send them. */
+const GROUPS = [
+  { id: "today", name: "Today", views: [["home", "Today"]] },
+  { id: "focus", name: "Focus", views: [["focus", "Focus"]] },
+  { id: "tasks", name: "Tasks", views: [["tasks", "Tasks"]] },
+  { id: "agents", name: "Agents", views: [["agents", "Agents"]] },
+  { id: "inbox", name: "Inbox", views: [["mail", "Mail and calendar"]] },
+  { id: "week", name: "Week", views: [["review", "Week"]] },
+  { id: "settings", name: "Settings", views: [["vulqen", WEB ? "Look" : "Size and look"], ["behavior", "Behavior"], ["phone", "Phone and sharing"], ["team", "Team"]] }
+];
+const VIEW_ALIAS = { week: "review", calendar: "mail", look: "vulqen", size: "vulqen", appearance: "vulqen", shortcuts: "behavior", sharing: "phone", overview: "home" };
+const VIEW_ORDER = GROUPS.flatMap((g) => g.views.map((x) => x[0]));
+const groupOf = (v) => GROUPS.find((g) => g.views.some((x) => x[0] === v)) || GROUPS[0];
+const GLAST = {};                 // the page last open in each place
+let teamShown = false, JOINING = false;   // Team shows in a team, with a join link pending, or once asked for by name
+function viewOk(v) {
+  const sec = $(`.view[data-view="${v}"]`);
+  if (!sec || (WEB && sec.classList.contains("desk-only"))) return false;
+  return v !== "team" || !!(TEAM || JOINING || teamShown);
+}
+const groupViews = (g) => g.views.filter((x) => viewOk(x[0]));
 function moveInd() {
-  const b = $(`.nav [data-view="${view}"]`), ind = $("#nav-ind");
-  if (!b) return;
+  const b = $(`.nav [data-grp="${groupOf(view).id}"]`), ind = $("#nav-ind");
+  moveSubInd();
+  if (!b || !b.offsetWidth) return;
   ind.style.width = b.offsetWidth + "px"; ind.style.height = b.offsetHeight + "px";
   ind.style.transform = "translate(" + b.offsetLeft + "px," + b.offsetTop + "px)";
   if (b.scrollIntoView && getComputedStyle(b.parentElement).overflowX === "auto") b.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
 }
-const NAV_ORDER = () => $$(".nav [data-view]").map((b) => b.dataset.view);
+function moveSubInd(snap) {
+  const box = $("#subnav"), b = $(`[data-sub="${view}"]`, box), ind = $("#sub-ind");
+  if (!b || box.hidden || !b.offsetWidth) return;
+  if (snap) ind.style.transition = "none";
+  ind.style.width = b.offsetWidth + "px"; ind.style.transform = "translateX(" + b.offsetLeft + "px)";
+  if (snap) { void ind.offsetWidth; ind.style.transition = ""; }
+}
+function renderSubnav() {
+  const g = groupOf(view), list = groupViews(g), box = $("#subnav");
+  $$(".nav [data-grp]").forEach((b) => { b.hidden = !groupViews(GROUPS.find((x) => x.id === b.dataset.grp)).length; });
+  box.hidden = list.length < 2;
+  box.setAttribute("aria-label", g.name);
+  const sig = g.id + ":" + list.map((x) => x[0]).join(","), fresh = box.dataset.sig !== sig;
+  if (fresh) {
+    box.dataset.sig = sig; $$("[data-sub]", box).forEach((b) => b.remove());
+    for (const [v, name] of list) {
+      const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "tab"); b.dataset.sub = v; b.textContent = name;
+      b.addEventListener("click", () => go(v));
+      box.append(b);
+    }
+  }
+  $$("[data-sub]", box).forEach((b) => { const on = b.dataset.sub === view; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
+  moveSubInd(fresh);
+}
+$("#subnav").addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+  const L = $$("[data-sub]", $("#subnav")), i = L.findIndex((b) => b.dataset.sub === view); if (i < 0) return;
+  e.preventDefault(); const n = L[(i + (e.key === "ArrowRight" ? 1 : -1) + L.length) % L.length]; go(n.dataset.sub); n.focus();
+});
 function go(v) {
+  v = String(v || "home");
   if (v === "wrap") { go("home"); openWrap(); return; }
-  const was = view;
-  const sec = $(`.view[data-view="${v}"]`);
-  if (!sec || (WEB && sec.classList.contains("desk-only"))) v = "home";
-  view = v;
-  $$(".nav [data-view]").forEach((b) => { const on = b.dataset.view === v; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
-  const order = NAV_ORDER(); $("#main").dataset.dir = order.indexOf(v) < order.indexOf(was) ? "up" : "down";
+  v = VIEW_ALIAS[v] || v;
+  const grp = GROUPS.find((g) => g.id === v && !g.views.some((x) => x[0] === v));
+  if (grp) { const L = groupViews(grp); v = GLAST[grp.id] && viewOk(GLAST[grp.id]) ? GLAST[grp.id] : L.length ? L[0][0] : "home"; }
+  if (v === "team" && !WEB) teamShown = true;
+  if (!viewOk(v)) v = "home";
+  const was = view, gid = groupOf(v).id;
+  view = v; GLAST[gid] = v;
+  $$(".nav [data-grp]").forEach((b) => { const on = b.dataset.grp === gid; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+  $("#main").dataset.dir = VIEW_ORDER.indexOf(v) < VIEW_ORDER.indexOf(was) ? "up" : "down";
   $$(".view").forEach((s) => s.classList.toggle("on", s.dataset.view === v));
   $("#main").scrollTop = 0; if (WEB && window.scrollY > 200) window.scrollTo({ top: 0 });
-  moveInd();
+  renderSubnav(); moveInd();
   if (v === "vulqen" && !WEB) ensureDio();
   if (dio) dio.visible = v === "vulqen";
   if (v === "home") renderHome(true);
@@ -134,7 +188,7 @@ function go(v) {
     if (v === "focus" && !SENDERS) api.quietSenders().then((x) => { SENDERS = x || []; renderQuiet(); });
   }
   rest();
-  const nb = $(`.nav [data-view="${v}"]`), nr = nb && nb.getBoundingClientRect();
+  const nb = $(`#subnav:not([hidden]) [data-sub="${v}"]`) || $(`.nav [data-grp="${gid}"]`), nr = nb && nb.getBoundingClientRect();
   if (nr && nr.width) { lookAt(hero, { clientX: nr.left + nr.width / 2, clientY: nr.top + nr.height / 2 }); lastPointer = performance.now(); if (was !== v) hero.v.jigV += 1.2; }
   else { hero.v.lookT.set(0.5, -0.1); lastPointer = performance.now() - 2500; }
   wakeFrames();
@@ -145,7 +199,7 @@ function compileAll(st) {
   for (const o of hid) o.visible = false;
 }
 if (!WEB) setTimeout(() => (window.requestIdleCallback || setTimeout)(() => { try { compileAll(hero); if (!dio) { ensureDio(); dio.visible = view === "vulqen"; } compileAll(dio); } catch (_) {} }, { timeout: 4000 }), 2500);
-$$(".nav [data-view]").forEach((b) => b.addEventListener("click", () => go(b.dataset.view)));
+$$(".nav [data-grp]").forEach((b) => b.addEventListener("click", () => go(b.dataset.grp)));
 document.addEventListener("click", (e) => { const g = e.target.closest("[data-go]"); if (g) go(g.dataset.go); });
 
 /* ---------- Window ---------- */
@@ -317,7 +371,10 @@ const LINES = {
   agentBubbles: ["I'll tell you when an agent needs you.", "Agents stay on the ring, no bubbles."],
   agentPerms: ["Answer Claude Code right from me.", "Claude Code asks in its own window."],
   agentToast: ["Away or closed, Windows tells you.", "No Windows notifications, then."],
-  quiet: ["Those apps go quiet during a focus.", "Notifications stay on during a focus."]
+  quiet: ["Those apps go quiet during a focus.", "Notifications stay on during a focus."],
+  mailAlerts: ["I'll tell you when a mail arrives.", "No mail bubbles, then."],
+  stepAside: ["I'll step aside when you work near me.", "I'll stay right here."],
+  batterySaver: ["On battery, I'll save it.", "Full motion, even on battery."]
 };
 const isLocked = (k) => { const L = SET.locked || {}; return (k === "block" && L.block) || (k === "hideInShares" && L.hideInShares); };
 function setSetting(k, val) {
@@ -342,14 +399,14 @@ function bindSeg(sel, k) {
     say(k === "breakMin" ? SET[k] + "-minute breaks." : "After " + SET[k] + " minutes, then.");
   }));
 }
-bindSeg("#seg-break", "breakMin"); bindSeg("#seg-grace", "graceMin");
+bindSeg("#seg-break", "breakMin"); bindSeg("#seg-grace", "graceMin"); bindSeg("#seg-break2", "breakMin");
 function syncControls() {
   $$(".switch[data-set]").forEach((s) => { s.setAttribute("aria-checked", String(!!SET[s.dataset.set])); const lk = isLocked(s.dataset.set); s.disabled = !!lk; s.title = lk ? "Set by your team" : ""; });
   $("#autostart").setAttribute("aria-checked", String(AUTOSTART));
   $$(".feat").forEach((f) => { const k = f.dataset.k; f.classList.toggle("off", k === "autostart" ? !AUTOSTART : !SET[k]); });
-  for (const [sel, k] of [["#seg-break", "breakMin"], ["#seg-grace", "graceMin"]]) $$(sel + " [data-v]").forEach((b) => b.setAttribute("aria-checked", String(+b.dataset.v === SET[k])));
+  for (const [sel, k] of [["#seg-break", "breakMin"], ["#seg-grace", "graceMin"], ["#seg-break2", "breakMin"]]) $$(sel + " [data-v]").forEach((b) => b.setAttribute("aria-checked", String(+b.dataset.v === SET[k])));
   $$("#swatches .sw").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.tint === SET.tint)));
-  sync080();
+  sync080(); sync085();
   renderSize(SET.size, true);
   renderSites();
   if (!WEB) { renderQuiet(); renderMusic(); }
@@ -553,12 +610,15 @@ $("#site-add").addEventListener("submit", (e) => {
 
 /* ---------- First launch ---------- */
 let wStep = 0;
-const wSteps = () => $$(".w-step").filter((st) => !(WEB && st.classList.contains("desk-only")));
+const wSteps = () => $$(".w-step").filter((st) => !(WEB && st.classList.contains("desk-only")) && !st.hidden);
 function renderWelcome() {
   const steps = wSteps(), n = steps.length, dots = $("#w-dots");
   if (dots.children.length !== n) dots.innerHTML = "<i></i>".repeat(n);
   steps.forEach((st, i) => { const d = $(".date", st); if (d) d.textContent = "Step " + (i + 1) + " of " + n; st.setAttribute("aria-hidden", String(i !== wStep)); });
   $("#w-track").style.transform = "translateX(" + (-100 * wStep) + "%)";
+  // 0.8.5: the card takes the height of the step on show (the setup step is longer than the others)
+  const cur = steps[wStep]; if (cur && cur.offsetHeight) $("#w-track").style.height = cur.offsetHeight + "px";
+  else requestAnimationFrame(() => { const c = wSteps()[wStep]; if (c && c.offsetHeight) $("#w-track").style.height = c.offsetHeight + "px"; });
   $$("#w-dots i").forEach((d, i) => d.classList.toggle("on", i === wStep));
   $("#w-back").style.visibility = wStep ? "visible" : "hidden";
   $("#w-next").textContent = wStep === n - 1 ? "Start using Vulqen" : "Next";
@@ -572,6 +632,7 @@ $$(".mode").forEach((b) => b.addEventListener("click", () => {
   hero.v.poke(); say(MODE === "team" ? "Type the code your admin gave you." : "Just you and me, then.");
 }));
 async function welcomeNext() {
+  if ($("#welcome").hidden || $("#welcome").classList.contains("out")) return;
   const steps = wSteps();
   if (!WEB && steps[wStep] && steps[wStep].classList.contains("w-mode")) {
     if (MODE === "team") {
@@ -584,14 +645,14 @@ async function welcomeNext() {
       renderTeam(r.team); toast("You joined " + r.team.name);
     } else api.setMode("individual");
   }
-  if (wStep < steps.length - 1) { wStep++; renderWelcome(); hero.v.poke(); const nx = steps[wStep]; say(nx.querySelector("#w-size") ? "Make me as big as you like." : nx.querySelector("#w-presets") ? "How long can you focus?" : "Hi, I'm Vulqen!"); return; }
+  if (wStep < steps.length - 1) { wStep++; renderWelcome(); hero.v.poke(); const nx = steps[wStep]; say(nx.querySelector("#w-size") ? "Make me as big as you like." : nx.querySelector("#w-presets") ? "How long can you focus?" : nx.classList.contains("w-conn") ? "I found a few things on this PC." : "Hi, I'm Vulqen!"); return; }
   const w = $("#welcome"); w.classList.add("out");
   setTimeout(() => { w.hidden = true; w.classList.remove("out"); }, 350);
   api.welcomeDone(); hero.v.wave(); say("Let's get to work.");
 }
 $("#w-next").addEventListener("click", welcomeNext);
 $("#w-back").addEventListener("click", () => { if (wStep) { wStep--; renderWelcome(); } });
-function showWelcome() { wStep = 0; renderWelcome(); $("#welcome").hidden = false; setTimeout(() => { hero.v.wave(); say("Hi, I'm Vulqen!"); }, 700); }
+function showWelcome() { wStep = 0; welcomeDetect(); renderWelcome(); $("#welcome").hidden = false; setTimeout(() => { hero.v.wave(); say("Hi, I'm Vulqen!"); }, 700); }
 
 /* ---------- Phone and sharing (PC) / link with the PC (web) ---------- */
 function ago(ms) { if (!ms) return "not yet"; const s = Math.round((Date.now() - ms) / 1000); return s < 45 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) === 1 ? "yesterday" : Math.round(s / 86400) + " days ago"; }
@@ -684,7 +745,7 @@ api.hubLoad().then((d) => {
     QCAT = d.quietCatalog || []; MSVC = d.music || []; MST = d.musicState || MST; KEYS = (d.keys && d.keys.keys) || {}; KEYERR = (d.keys && d.keys.errors) || {};
     CV = d.convs || []; renderAgents(d.agents); renderConvs(); if (d.convOpen) setTimeout(() => openConvInHub(d.convOpen), 300);
     renderTeam(d.team); renderKeys(); renderInt(d.integrations); renderReview(d.review); renderQuiet(); renderMusic();
-    if (d.join) { go("team"); $("#tm-code").value = d.join; }
+    if (d.join) { JOINING = true; go("team"); $("#tm-code").value = d.join; }
   }
 });
 
@@ -725,7 +786,8 @@ function renderAgents(st) {
   $("#chat-ext-st").textContent = ext ? "Connected" + (ext.browser ? " · " + ext.browser : "") : "Needs the Vulqen extension";
   $("#chat-btn").hidden = !!ext;
   $("#chat-btn").textContent = $("#chat-setup").hidden ? "Set up" : "Hide";
-  for (const id of ["chat-setup", "ext-setup"]) setupState($("#" + id), !!ext);
+  for (const id of ["chat-setup", "ext-setup", "w-ext-setup"]) setupState($("#" + id), !!ext);
+  if (!$("#welcome").hidden) renderWItems();
 }
 /* The extension, step by step: browsers never let an app open their extensions page or load an extension,
    so each step copies what to paste. When the extension says hello, the steps turn into "Connected". */
@@ -922,9 +984,12 @@ function renderConvs(list) {
   const items = boardItems();
   if (!items.some((c) => c.id === cvSel)) cvSel = (items.slice().sort(sortUrgent)[0] || {}).id || null;
   $("#cv-board").hidden = cvView !== "board"; $("#cv-projects").hidden = cvView !== "projects";
-  if (!items.length) {
+  const none = !items.length && cvFilter !== "chats" && !CV.length && !(AG.list || []).length;
+  $("#cv-pane").classList.toggle("empty", none); $("#cv-pane").parentElement.classList.toggle("empty", none); $("#ag-legend").hidden = none; $("#cv-sheet").hidden = none;
+  if (none) agentsEmpty(board);
+  else if (!items.length) {
     const msg = cvFilter === "chats" ? "No chat yet. Ask ChatGPT, Claude, DeepSeek or Grok something, in their app or in the browser with the Vulqen extension: each chat whose answer ends shows up here."
-      : CV.length ? "Nothing from " + (CV_SRC[cvFilter] || "this agent") + " in the last hour." : "Nothing in the last hour. Connect Claude Code, Codex or the chat assistants (ChatGPT, Claude, DeepSeek, Grok) and use them as usual: each conversation shows up here by its title for an hour, even when Vulqen was closed.";
+      : "Nothing from " + (CV_SRC[cvFilter] || "this agent") + " in the last hour.";
     board.innerHTML = '<p class="cv-none"></p>'; $(".cv-none", board).textContent = msg; board.hidden = false; $("#cv-projects").hidden = true;
   } else if (cvView === "board") renderBoard(items); else renderProjects(items);
   renderSheet(items);
@@ -938,18 +1003,36 @@ function openConvInHub(id) {
   setTimeout(() => { const el = document.querySelector('.cvc[data-id="' + CSS.escape(id) + '"]'); if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 120);
   setTimeout(() => { cvFlash = null; }, 2000);
 }
+/* connect (or disconnect) one agent source; `onlyOn` never disconnects (first-run setup, empty state) */
+async function connectAgent(w, b, onlyOn) {
+  const on = (AG[w] || {}).state === "on";
+  if (on && onlyOn) return true;
+  if (b) b.disabled = true;
+  const r = await (on && w !== "cli" ? api.agentsDisconnect(w) : api.agentsConnect(w)).catch(() => null);
+  if (b) b.disabled = false;
+  if (r) renderAgents(r);
+  const now = (AG[w] || {}).state;
+  if (now === "on") { react("fait", 1500); say(w === "cli" ? "Installed. Open a new terminal and try vulqen run." : w === "desk" ? "ChatGPT and Claude on this PC now report to me. For DeepSeek and Grok, use their sites with the extension." : (w === "claude" ? "Claude Code" : "Codex") + " now reports to me."); }
+  else if (on) say("Disconnected.");
+  else if (AG[w] && AG[w].error) toast(AG[w].error);
+  return now === "on";
+}
+/* 0.8.5: nothing yet on the board: show the gesture that brings the first conversation */
+function agentsEmpty(board) {
+  const cc = (AG.claude || {}).state === "on", cx = (AG.codex || {}).state === "on", sig = "e" + cc + cx;
+  board.hidden = false; $("#cv-projects").hidden = true;
+  if (board.dataset.empty === sig && $(".ag-empty", board)) return;
+  board.dataset.empty = sig;
+  board.innerHTML = '<div class="ag-empty">'
+    + '<div class="ae-term" aria-hidden="true"><span class="ae-bar"><i></i><i></i><i></i></span><code><b>&gt;</b> claude</code></div>'
+    + '<div class="ae-txt"><p class="ae-line">Run <code>claude</code> in a terminal: I\'ll show up here.</p>'
+    + (cx ? '<p class="ae-sub">Same for Codex: run <code>codex</code>, or use the Codex app.</p>' : "")
+    + '<div class="ae-acts"><button type="button" class="btn" data-ae="copy">Copy</button>' + (cc ? "" : '<button type="button" class="btn primary" data-ae="conn">Connect Claude Code</button>') + "</div></div></div>";
+  $('[data-ae="copy"]', board).addEventListener("click", () => { copy("claude", "Copied. Paste it in a terminal."); hero.v.poke(); });
+  const cb = $('[data-ae="conn"]', board); if (cb) cb.addEventListener("click", () => connectAgent("claude", cb, true));
+}
 if (!WEB) {
-  $$("[data-conn]").forEach((b) => b.addEventListener("click", async () => {
-    const w = b.dataset.conn, on = (AG[w] || {}).state === "on";
-    b.disabled = true;
-    const r = await (on && w !== "cli" ? api.agentsDisconnect(w) : api.agentsConnect(w)).catch(() => null);
-    b.disabled = false;
-    if (r) renderAgents(r);
-    const now = (AG[w] || {}).state;
-    if (now === "on") { react("fait", 1500); say(w === "cli" ? "Installed. Open a new terminal and try vulqen run." : w === "desk" ? "ChatGPT and Claude on this PC now report to me. For DeepSeek and Grok, use their sites with the extension." : (w === "claude" ? "Claude Code" : "Codex") + " now reports to me."); }
-    else if (on) say("Disconnected.");
-    else if (AG[w] && AG[w].error) toast(AG[w].error);
-  }));
+  $$("[data-conn]").forEach((b) => b.addEventListener("click", () => connectAgent(b.dataset.conn, b)));
   $("#ext-open").addEventListener("click", () => { api.extFolder(); say("Load that folder in Chrome or Edge."); });
   $("#chat-btn").addEventListener("click", () => {
     const box = $("#chat-setup"); box.hidden = !box.hidden; renderAgents();
@@ -1004,8 +1087,32 @@ function renderReview(r) {
   $("#r-trend").textContent = r.trend == null ? (r.total ? "First week on record" : r.back === 0 ? "Start a focus: this week fills in" : "No focus that week") : (r.trend >= 0 ? "Up " + r.trend : "Down " + Math.abs(r.trend)) + "% on the week before";
   $("#r-avg").textContent = r.sessions ? "About " + r.avg + " min each, longest " + r.longest + " min" : "";
   $("#r-top").textContent = r.interrupter ? "Most often: " + r.interrupter.name + " (" + r.interrupter.count + ")" : "None caught";
+  renderDistract(r);
   const ol = $("#r-tips"); ol.textContent = "";
   (r.tips.length ? r.tips : [{ t: "Keep going: more sessions make this review sharper." }]).forEach((t) => { const li = document.createElement("li"); li.textContent = t.t; ol.append(li); });
+}
+
+/* 0.8.6: what pulled you away, site by site, with the time it took and the 7 days */
+const fmtMin = (m) => (m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") : "") : m + " min");
+function renderDistract(r) {
+  const D = r.distract || { min: 0, prevMin: 0, top: [] }, ol = $("#rd-list"), list = D.top.filter((x) => x.min > 0 || x.count > 0);
+  ol.textContent = ""; $("#rd-empty").hidden = !!list.length;
+  $("#rd-sum").textContent = list.length ? fmtMin(D.min) + " in all" + (D.prevMin ? " · " + (D.min <= D.prevMin ? fmtMin(D.prevMin - D.min) + " less" : fmtMin(D.min - D.prevMin) + " more") + " than the week before" : "") : "time on distracting sites and apps";
+  const max = Math.max(1, ...list.map((x) => x.min)), dmax = Math.max(1, ...list.flatMap((x) => x.days));
+  for (const x of list) {
+    const li = document.createElement("li"), id = window.VQBrands ? VQBrands.id(x.key) : "";
+    li.innerHTML = '<span class="rd-lg"></span><span class="rd-name"><span class="n"></span><small></small></span><span class="rd-bar"><i></i></span><span class="rd-t"></span><span class="rd-days"></span>';
+    const lg = li.querySelector(".rd-lg");
+    if (id && VQBrands.has(id)) { lg.innerHTML = VQBrands.svg(id); if (VQBrands.bg(id)) lg.style.background = VQBrands.bg(id); }
+    else { const b = document.createElement("b"); b.textContent = x.name.charAt(0); lg.append(b); }
+    li.querySelector(".n").textContent = x.name;
+    li.querySelector("small").textContent = x.count ? "caught " + x.count + " time" + (x.count > 1 ? "s" : "") : "";
+    li.querySelector(".rd-t").textContent = fmtMin(x.min);
+    const dd = li.querySelector(".rd-days");
+    x.days.forEach((m, i) => { const s = document.createElement("span"); s.style.height = Math.max(8, Math.round(100 * m / dmax)) + "%"; if (!m) s.className = "z"; s.title = (r.days[i] || "") + " · " + fmtMin(m); dd.append(s); });
+    ol.append(li);
+    requestAnimationFrame(() => { li.querySelector(".rd-bar i").style.width = Math.max(3, Math.round(100 * x.min / max)) + "%"; });
+  }
 }
 
 /* ---------- Team ---------- */
@@ -1014,6 +1121,9 @@ function renderTeam(t) {
   TEAM = t || null;
   const on = !!TEAM;
   $("#tm-out").hidden = on; $("#tm-in").hidden = !on;
+  if (on) JOINING = false;
+  const tr = $("#team-row"); if (tr) tr.hidden = on;
+  renderSubnav();
   $("#tm-lede").textContent = on ? "You're part of " + TEAM.name + ". Vulqen stays free for everyone." : "Join your team with the code your admin shares. Vulqen stays free for everyone.";
   if (!on) return;
   $("#tm-name").textContent = TEAM.name; $("#tm-code-v").textContent = TEAM.code;
@@ -1044,7 +1154,7 @@ if (!WEB) {
   $("#tm-dash").addEventListener("click", () => api.openUrl((TEAM && TEAM.dashboard) || "https://getvulqen.web.app/team"));
   $("#tm-leave").addEventListener("click", async () => { const r = await api.teamLeave(); if (r.ok) { renderTeam(null); say("You left the team."); } else toast(r.error); });
   api.onTeam(renderTeam);
-  api.onJoin((code) => { go("team"); if (code) $("#tm-code").value = code; say("Join this team?"); });
+  api.onJoin((code) => { JOINING = true; go("team"); if (code) $("#tm-code").value = code; say("Join this team?"); });
 }
 
 /* ---------- Quiet during a focus ---------- */
@@ -1134,7 +1244,7 @@ if (!WEB) {
 }
 
 /* ---------- Shortcuts ---------- */
-const prettyAcc = (a) => (a ? a.replace(/Control/g, "Ctrl").replace(/Super/g, "Win").split("+").join(" + ") : "Off");
+const prettyAcc = (a) => (a ? a.replace(/Control/g, "Ctrl").replace(/Super/g, "Win").split("+").join(" + ") : "Not set");
 function renderKeys() {
   $$(".key-row").forEach((r) => {
     const k = r.dataset.k, b = $(".kbtn", r);
@@ -1142,9 +1252,8 @@ function renderKeys() {
     b.classList.toggle("rec", recording === k); b.classList.toggle("bad", !!KEYERR[k]); b.classList.toggle("off", !KEYS[k]);
     b.title = KEYERR[k] ? "Another app already uses this shortcut" : "";
   });
-  $("#keys-note").textContent = Object.keys(KEYERR).length ? "A shortcut in red is used by another app. Click it and pick other keys." : "Click a shortcut, then press the new keys. Backspace turns it off.";
-  const fk = $("#foot-key");
-  fk.innerHTML = KEYS.sleep ? KEYS.sleep.replace(/Control/g, "Ctrl").replace(/Super/g, "Win").split("+").map((x) => "<kbd>" + esc(x) + "</kbd>").join("+") + " shows or hides her" : "";
+  $("#keys-note").textContent = Object.keys(KEYERR).length ? "A shortcut in red is used by another app. Click it and pick other keys." : "Click a shortcut, then press the new keys. Backspace clears it.";
+  renderFootKey();
 }
 function stopRec(save) { if (!recording) return; recording = null; api.keysPause(false); renderKeys(); }
 if (!WEB) {
@@ -1154,14 +1263,14 @@ if (!WEB) {
     e.preventDefault(); e.stopPropagation();
     if (e.key === "Escape") return stopRec();
     const k = recording;
-    if (e.key === "Backspace" || e.key === "Delete") { KEYS = { ...KEYS, [k]: "" }; api.setSettings({ keys: KEYS }); recording = null; api.keysPause(false); renderKeys(); say("Shortcut off."); return; }
+    if (e.key === "Backspace" || e.key === "Delete") { KEYS = { ...KEYS, [k]: "" }; SET.keys = { ...KEYS }; api.setSettings({ keys: KEYS }); recording = null; api.keysPause(false); renderKeys(); say("Shortcut cleared."); return; }
     if (["Control", "Alt", "Shift", "Meta", "AltGraph"].includes(e.key)) return;
     let key = "";
     if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3); else if (/^Digit\d$/.test(e.code)) key = e.code.slice(5); else if (/^F\d{1,2}$/.test(e.code)) key = e.code; else if (e.code === "Space") key = "Space";
     if (!key) return;
     const mods = [e.ctrlKey && "Control", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean);
     if (!mods.filter((m) => m !== "Shift").length && !/^F\d/.test(key)) { $("#keys-note").textContent = "Add Ctrl, Alt or Win to the shortcut."; return; }
-    KEYS = { ...KEYS, [k]: [...mods, key].join("+") }; recording = null;
+    KEYS = { ...KEYS, [k]: [...mods, key].join("+") }; SET.keys = { ...KEYS }; recording = null;
     api.setSettings({ keys: KEYS }); api.keysPause(false); renderKeys(); hero.v.poke(); say(prettyAcc(KEYS[k]) + ". Got it.");
   }, true);
   addEventListener("blur", () => stopRec());
@@ -1341,6 +1450,9 @@ function openWrap() {
   WRAP = new Map(left.map((t) => [String(t.id), "tomorrow"]));
   $("#wrap-d").textContent = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   $("#wrap-sum").textContent = !TD.length ? "Nothing on today's list." : done.length + " done, " + left.length + " left." + (left.length ? " Where does each one go?" : " A clean day.");
+  // 0.8.5: how long her agents waited for an answer today (main counts it, in minutes)
+  const ww = $("#wrap-wait"); ww.hidden = true;
+  if (!WEB && api.dayGet) api.dayGet().then((d) => { const n = Math.round((d && d.agentWait) || 0); ww.textContent = "Your agents waited " + n + " min for you today."; ww.hidden = n < 1; }).catch(() => {});
   const dn = $("#wrap-done"); dn.textContent = "";
   done.slice(0, 12).forEach((t) => { const sp = document.createElement("span"); sp.textContent = shortT(t.text, 30); dn.append(sp); });
   if (done.length > 12) { const sp = document.createElement("span"); sp.textContent = "+" + (done.length - 12); dn.append(sp); }
@@ -1416,12 +1528,13 @@ const ARC_ALL = [
   ["quick", "Add task", '<path d="M10 4.6v10.8M4.6 10h10.8"/>'],
   ["week", "Your week", '<rect x="3.2" y="3.6" width="13.6" height="12.8" rx="3"/><path d="M6.7 13v-2.4M10 13V7.4M13.3 13V9.4"/>']
 ];
-const arcNow = () => (Array.isArray(SET.arc) && SET.arc.length >= 3 ? SET.arc : ["tasks", "focus", "agents", "music", "app"]);
+const arcNow = () => (Array.isArray(SET.arc) && SET.arc.length >= 3 ? SET.arc : ["focus", "tasks", "agents"]);
 (function buildArcPick() {
   const box = $("#arc-pick"); if (!box) return;
   for (const [id, name, svg] of ARC_ALL) {
     const b = document.createElement("button"); b.type = "button"; b.dataset.id = id; b.setAttribute("aria-pressed", "false");
     b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true">' + svg + "</svg>"; b.append(name);
+    if (id === "music") b.title = "Shows once a playlist is linked";
     b.addEventListener("click", () => {
       const cur = arcNow(), on = cur.includes(id);
       if (on && cur.length <= 3) { say("She needs at least three."); return; }
@@ -1447,6 +1560,7 @@ function sync080() {
   const arc = arcNow(); let n = 0;
   $$("#arc-pick button").forEach((b) => { const on = arc.includes(b.dataset.id); b.setAttribute("aria-pressed", String(on)); if (on) b.dataset.n = ++n; else delete b.dataset.n; b.disabled = !on && arc.length >= 5; });
   const an = $("#arc-n"); if (an) an.textContent = arc.length + " of 5";
+  const mn = $("#arc-note"); if (mn) mn.hidden = !!(SET.music && SET.music.url);
 }
 
 /* ---------- A1: Ctrl + K, every page and command from the keyboard ---------- */
@@ -1470,12 +1584,18 @@ function palItems(q) {
   if (!WEB && api.breakStart && FST.mode !== "pause") add("Focus", "Take a " + (SET.breakMin || 5) + "-min break", "brk", () => api.breakStart());
   if (!mAdd) add("Tasks", "Add a task…", "add", () => { go("tasks"); setTimeout(() => $("#t-new").focus(), 60); });
   add("Tasks", "Wrap up the day", "wrap", openWrap);
-  $$(".nav [data-view]").forEach((b) => { if (WEB && b.classList.contains("desk-only")) return; const c = b.cloneNode(true); c.querySelectorAll(".count, svg, " + (WEB ? ".desk-only" : ".web-only")).forEach((x) => x.remove()); add("Go to", c.textContent.trim(), "go", () => go(b.dataset.view)); });
+  // every page of the four places (Team too: picking it shows it in Settings)
+  for (const g of GROUPS) {
+    const L = g.views.filter(([v]) => (v === "team" ? !WEB : viewOk(v)));
+    for (const [v, name] of L) add("Go to", L.length > 1 || name !== g.name ? g.name + " · " + name : g.name, "go", () => go(v));
+  }
+  if (!WEB) add("Go to", "Settings · Advanced", "set", () => { setAdv(true); go("behavior"); });
+  add("Settings", "Lively", "set", () => $("#lively").click(), livelyState().any ? (livelyState().mixed ? "Custom" : "On") : "Off");
   for (const [v, n] of [["time", "By time of day"], ["system", WEB ? "Follow device" : "Follow Windows"], ["light", "Light"], ["dark", "Dark"]]) add("Appearance", "Appearance: " + n, "theme", () => setTheme(v), (SET.theme || "time") === v ? "On" : "");
   if (!WEB) for (const p of ["calm", "coach", "strict"]) add("Profile", "Profile: " + p.charAt(0).toUpperCase() + p.slice(1), "prof", () => $(`#profiles [data-p="${p}"]`).click(), profileNow() === p ? "On" : "");
   $$(".switch[data-set]").forEach((sw) => {
     if (WEB && sw.closest(".desk-only")) return;
-    const k = sw.dataset.set, lb = document.getElementById(sw.getAttribute("aria-labelledby") || ""), name = lb ? lb.textContent.replace(/\s+/g, " ").trim() : k;
+    const k = sw.dataset.set, lb = document.getElementById(sw.getAttribute("aria-labelledby") || ""), name = lb ? (() => { const c = lb.cloneNode(true); c.querySelectorAll(WEB ? ".desk-only, .tag" : ".web-only, .tag").forEach((x) => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); })() : k;
     if (!name || out.some((o) => o.k === k)) return;
     add("Settings", name, "set", () => { setSetting(k, !SET[k]); }, SET[k] ? "On" : "Off"); out[out.length - 1].k = k;
   });
@@ -1583,6 +1703,10 @@ function renderMail(v) {
   const M = MAIL || { accounts: [], mails: [], events: [], unread: 0 };
   const nb = $("#nav-mail"); if (nb) { nb.textContent = M.unread > 99 ? "99+" : M.unread; nb.hidden = !M.unread; }
   if (!$("#ml-list")) return;
+  // 0.8.5: no account yet: the connect buttons take the page instead of two empty lists
+  const none = !M.accounts.length;
+  $("#ml-grid").classList.toggle("none", none); $("#ml-lead").hidden = !none;
+  $("#ml-acc-t").textContent = none ? "Connect your mail and calendar" : "Accounts";
   $("#ml-n").textContent = M.unread ? M.unread + " unread" : "";
   // unread mail
   const L = $("#ml-list"); L.textContent = "";
@@ -1640,28 +1764,34 @@ function renderMail(v) {
 }
 function mlNote(t, bad) { const n = $("#ml-note"); n.hidden = !t; n.textContent = t || ""; n.classList.toggle("bad", !!bad); }
 function mlForm(id) { $$(".ml-form").forEach((f) => { f.hidden = f.id !== id || !f.hidden; }); mlNote(""); const f = id && $("#" + id); if (f && !f.hidden) { const i = $("input", f); if (i) i.focus(); } }
+/* Google or Outlook, from the Inbox buttons or the first-run setup. Returns true once connected. */
+async function mailConnectFlow(k, b) {
+  if (!MAIL) MAIL = await api.mailView().catch(() => null);
+  if (k === "microsoft" && MAIL && MAIL.microsoft === false) {
+    // no Microsoft sign-in in this build: Vulqen reads the Outlook app and Outlook on the web instead
+    if (b) b.disabled = true;
+    const r = await api.mailConnect("outlook").catch(() => null);
+    if (b) b.disabled = false;
+    if (!r || r.error) { mlNote((r && r.error) || "Couldn't connect.", true); return false; }
+    renderMail(r); react("fait", 1500);
+    mlNote("Outlook is on. Keep the Outlook app open on Mail, or outlook.com in Chrome or Edge with the Vulqen extension: I tell you when a mail arrives. For your Outlook calendar, add it with Calendar link.");
+    say("Outlook is on. I'll tell you when a mail arrives.");
+    return true;
+  }
+  if (b) b.disabled = true; mlNote("Sign in in your browser, then come back here.");
+  say("Sign in in your browser. I'll wait.");
+  const r = await api.mailConnect(k).catch(() => null);
+  if (b) b.disabled = false;
+  if (!r || r.error) { mlNote((r && r.error) || "Couldn't connect.", true); return false; }
+  mlNote(""); renderMail(r); react("fait", 1500); say("Connected. Your mail and calendar are here now.");
+  return true;
+}
 if (!WEB) {
-  $$("[data-ml]").forEach((b) => b.addEventListener("click", async () => {
+  $$("[data-ml]").forEach((b) => b.addEventListener("click", () => {
     const k = b.dataset.ml;
     if (k === "imap" || k === "ics") return mlForm("ml-" + k);
     mlForm(null);
-    if (k === "microsoft" && MAIL && MAIL.microsoft === false) {
-      // no Microsoft sign-in in this build: Vulqen reads the Outlook app and Outlook on the web instead
-      b.disabled = true;
-      const r = await api.mailConnect("outlook").catch(() => null);
-      b.disabled = false;
-      if (!r || r.error) { mlNote((r && r.error) || "Couldn't connect.", true); return; }
-      renderMail(r); react("fait", 1500);
-      mlNote("Outlook is on. Keep the Outlook app open on Mail, or outlook.com in Chrome or Edge with the Vulqen extension: I tell you when a mail arrives. For your Outlook calendar, add it with Calendar link.");
-      say("Outlook is on. I'll tell you when a mail arrives.");
-      return;
-    }
-    b.disabled = true; mlNote("Sign in in your browser, then come back here.");
-    say("Sign in in your browser. I'll wait.");
-    const r = await api.mailConnect(k).catch(() => null);
-    b.disabled = false;
-    if (!r || r.error) { mlNote((r && r.error) || "Couldn't connect.", true); return; }
-    mlNote(""); renderMail(r); react("fait", 1500); say("Connected. Your mail and calendar are here now.");
+    mailConnectFlow(k, b);
   }));
   $$("[data-ml-cancel]").forEach((b) => b.addEventListener("click", () => mlForm(null)));
   $("#ml-imap input[name=email]").addEventListener("input", (e) => { const d = String(e.target.value).split("@")[1] || ""; $("#ml-imap-help").textContent = ML_HELP[d.toLowerCase()] || "Your mail provider gives an app password for apps like Vulqen. It is not always your usual password."; });
@@ -1681,5 +1811,164 @@ if (!WEB) {
   setInterval(() => { if (view === "mail") renderMail(); }, 60000);
 }
 function paintRemind() { $$("#seg-remind [data-v]").forEach((b) => b.setAttribute("aria-checked", String(Number(b.dataset.v) === Number(SET.remindMin)))); }
+
+/* ======================= 0.8.5: sharpen, don't add ======================= */
+/* ---------- Settings: a few controls in sight, the rest behind Advanced (open or closed is remembered) ---------- */
+const ADV_KEY = "vulqen.settings.advanced";
+let advOpen = false;
+try { advOpen = localStorage.getItem(ADV_KEY) === "1"; } catch (_) {}
+function setAdv(open) {
+  advOpen = !!open;
+  try { localStorage.setItem(ADV_KEY, advOpen ? "1" : "0"); } catch (_) {}
+  $$("details[data-adv]").forEach((d) => { if (d.open !== advOpen) d.open = advOpen; });
+}
+$$("details[data-adv]").forEach((d) => { d.open = advOpen; d.addEventListener("toggle", () => { if (d.open !== advOpen) { setAdv(d.open); if (d.open) hero.v.poke(); } }); });
+
+/* ---------- Lively: eyes that follow, little moves, confetti, in one switch ---------- */
+const LIVELY = ["eyesFollow", "idleLife", "confetti"];
+function livelyState() { const on = LIVELY.map((k) => !!SET[k]); return { any: on.some(Boolean), mixed: on.some(Boolean) && !on.every(Boolean) }; }
+$("#lively").addEventListener("click", () => {
+  const on = !livelyState().any, patch = {};
+  for (const k of LIVELY) patch[k] = on;
+  Object.assign(SET, patch); api.setSettings(patch);
+  hero.v.life = on; hero.v.confetti = on; if (dio) dio.v.life = on;
+  if (on) { hero.v.fidget("stretch"); react("fait", 1400); } else react("repos", 1200);
+  say(on ? "Lively again. Eyes, moves, confetti." : "I'll sit still and keep quiet.");
+  syncControls();
+});
+
+/* ---------- Bubble kinds she quieted by herself, one Restore each ---------- */
+const HUSH_NAMES = { mail: "Mail bubbles", event: "Event reminders", done: "Agent finished", focusEnd: "Focus ended", slot: "Best-slot offers", away: "While you were away", nudge: "Nudges" };
+const hushList = () => (Array.isArray(SET.hush) ? SET.hush : []).filter((k) => HUSH_NAMES[k]);
+function renderHush() {
+  const box = $("#hush"); if (!box) return;
+  const L = hushList(), ul = $("#hush-list"), sig = L.join("|");
+  box.hidden = !L.length; $("#hush-all").hidden = L.length < 2;
+  if (ul.dataset.sig === sig) return;
+  ul.dataset.sig = sig; ul.textContent = "";
+  for (const k of L) {
+    const li = document.createElement("li"), sp = document.createElement("span"), b = document.createElement("button");
+    sp.textContent = HUSH_NAMES[k]; b.type = "button"; b.className = "btn sm"; b.textContent = "Restore"; b.setAttribute("aria-label", "Restore " + HUSH_NAMES[k]);
+    b.addEventListener("click", () => restoreHush(k));
+    li.append(sp, b); ul.append(li);
+  }
+}
+function restoreHush(k) {
+  if (api.hushClear) api.hushClear(k || "");
+  SET.hush = k ? hushList().filter((x) => x !== k) : [];
+  renderHush(); hero.v.poke(); react("fait", 1200);
+  say(k ? "Back on: " + HUSH_NAMES[k].toLowerCase() + "." : "All my bubbles are back.");
+}
+if (!WEB) $("#hush-all").addEventListener("click", () => restoreHush(""));
+
+/* ---------- The side's last line: the real quick-keys shortcut ---------- */
+function renderFootKey() {
+  const fk = $("#foot-key"); if (!fk) return;
+  const src = SET.keys && typeof SET.keys.palette === "string" ? SET.keys : KEYS, k = (src && src.palette) || "";
+  fk.innerHTML = k ? k.replace(/Control/g, "Ctrl").replace(/Super/g, "Win").split("+").map((x) => "<kbd>" + esc(x) + "</kbd>").join("+") + ": quick keys" : "";
+  fk.hidden = !k;
+}
+
+/* ---------- Team stays out of Settings until it matters; Advanced has the way in ---------- */
+if (!WEB) $("#team-join").addEventListener("click", () => { teamShown = true; go("team"); setTimeout(() => { const i = $("#tm-code"); if (i && !TEAM) i.focus(); }, 150); say("Type the code your admin gave you."); });
+
+function sync085() {
+  const lv = $("#lively");
+  if (lv) {
+    const st = livelyState();
+    lv.setAttribute("aria-checked", String(st.any));
+    const t = $("#lv-l"); t.textContent = "Lively";
+    if (st.mixed) { const em = document.createElement("em"); em.className = "tag"; em.textContent = "custom"; t.append(" ", em); }
+    $("#lv-note").textContent = st.mixed ? "Your own mix: each switch is in Advanced." : st.any ? "Her eyes follow you, she moves a little, confetti when you finish" : "Still: no eye tracking, no little moves, no confetti";
+  }
+  renderHush();
+  if (!WEB) renderFootKey();
+  const tr = $("#team-row"); if (tr) tr.hidden = !!TEAM;
+}
+
+/* ---------- First run: offer only what is on this PC, one click each ---------- */
+let DETECT = null, wItemBusy = "";
+function welcomeDetect() {
+  const st = $(".w-conn"); if (!st) return;
+  st.hidden = true;
+  if (WEB || !api.detect) return;
+  const idx = () => $$(".w-step").filter((s) => !(WEB && s.classList.contains("desk-only"))).indexOf(st);
+  api.detect().then((d) => {
+    DETECT = d || {};
+    const any = wItems().length;
+    // a step with nothing found is skipped; it never appears behind the person's back
+    if (any && wStep < idx()) { st.hidden = false; renderWItems(); renderWelcome(); }
+  }).catch(() => {});
+}
+function wItems() {
+  const d = DETECT || {}, L = [];
+  if (d.claude) L.push({ id: "claude", logo: "claude", name: "Claude Code", sub: "Its conversations show up in Agents", on: () => (AG.claude || {}).state === "on", run: (b) => connectAgent("claude", b, true) });
+  if (d.codex) L.push({ id: "codex", logo: "codex", name: "Codex", sub: "Its threads show up in Agents, read only", on: () => (AG.codex || {}).state === "on", run: (b) => connectAgent("codex", b, true) });
+  if (d.chatgpt || d.claudeApp) {
+    const apps = [d.chatgpt && "ChatGPT", d.claudeApp && "Claude"].filter(Boolean);
+    L.push({ id: "desk", logo: d.chatgpt ? "chatgpt" : "claude", name: apps.join(" and ") + (apps.length > 1 ? " apps" : " app"), sub: "When an answer ends, never what you wrote", on: () => (AG.desk || {}).state === "on", run: (b) => connectAgent("desk", b, true) });
+  }
+  if (d.outlook) L.push({ id: "outlook", logo: "outlook", name: "Outlook", sub: "A bubble when a mail arrives, after a focus", on: () => !!(MAIL && MAIL.accounts.some((a) => a.kind === "outlook" || a.kind === "microsoft")), run: (b) => mailConnectFlow("microsoft", b) });
+  if (d.chrome || d.edge) {
+    const brs = [d.chrome && "Chrome", d.edge && "Edge"].filter(Boolean);
+    L.push({ id: "ext", logo: d.chrome ? "chrome" : "edge", name: brs.join(" and "), sub: "The Vulqen extension blocks distracting sites in the tab", on: () => !!AG.ext, run: () => { const box = $("#w-ext-setup"); if (box) { box.hidden = !box.hidden; renderWItems(); } } });
+  }
+  return L;
+}
+function renderWItems() {
+  const ul = $("#w-items"); if (!ul || !DETECT) return;
+  const L = wItems();
+  if (ul.dataset.sig !== L.map((x) => x.id).join(",")) {
+    ul.dataset.sig = L.map((x) => x.id).join(","); ul.textContent = "";
+    for (const it of L) {
+      const li = document.createElement("li"); li.dataset.id = it.id;
+      // own ids for gradients inside a logo: the first copy of an id may sit in a hidden page, where it draws nothing
+      li.innerHTML = '<div class="wi-row">' + logoHtml(it.logo, "wi-logo").replace(/(id="|url\(#)([\w-]+)/g, "$1$2-w") + '<span class="wi-tx"><b></b><small></small></span><button type="button" class="btn"></button></div>';
+      $("b", li).textContent = it.name; $("small", li).textContent = it.sub;
+      const b = $(".wi-row .btn", li);
+      b.addEventListener("click", async () => {
+        if (wItemBusy || it.on()) return;
+        wItemBusy = it.id; b.textContent = it.id === "ext" ? b.textContent : "Connecting…";
+        try { await it.run(b); } finally { wItemBusy = ""; renderWItems(); }
+      });
+      if (it.id === "ext") {
+        const box = document.createElement("div"); box.className = "setup"; box.id = "w-ext-setup"; box.hidden = true;
+        li.append(box); buildSetup(box); setupState(box, !!AG.ext);
+      }
+      ul.append(li);
+    }
+  }
+  for (const it of L) {
+    const li = $(`li[data-id="${it.id}"]`, ul); if (!li) continue;
+    const on = it.on(), b = $(".wi-row .btn", li);
+    li.classList.toggle("done", on);
+    if (wItemBusy === it.id) continue;
+    b.disabled = on;
+    b.innerHTML = on ? '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7.4l2.6 2.5L11 4.3"/></svg>Connected' : it.id === "ext" ? ($("#w-ext-setup") && !$("#w-ext-setup").hidden ? "Hide" : "Set up") : "Connect";
+    if (on && it.id === "ext") { const box = $("#w-ext-setup"); if (box) box.hidden = true; }
+  }
+  const cur = wSteps()[wStep]; if (!$("#welcome").hidden && cur && cur.classList.contains("w-conn")) $("#w-track").style.height = cur.offsetHeight + "px";
+}
+
+/* ---------- self-test hooks of 0.8.5 ---------- */
+Object.assign(window.__hubTest, {
+  nav: () => ({ view, group: groupOf(view).id, groups: $$(".nav [data-grp]").filter((b) => !b.hidden && b.offsetParent).map((b) => b.dataset.grp + (b.classList.contains("on") ? "*" : "")), subs: $("#subnav").hidden ? [] : $$("#subnav [data-sub]").map((b) => b.textContent + (b.getAttribute("aria-selected") === "true" ? "*" : "")) }),
+  adv: (open) => { if (open !== undefined) setAdv(open); return { open: advOpen, details: $$("details[data-adv]").map((d) => d.open), stored: (() => { try { return localStorage.getItem(ADV_KEY); } catch (_) { return "n/a"; } })() }; },
+  visibleControls: (v) => { const sec = $(`.view[data-view="${v || view}"]`); return sec ? $$(".switch, .seg, .inline-seg, input[type=range], .kbtn", sec).filter((x) => x.offsetParent && !x.closest("details:not([open])")).length : 0; },
+  lively: (click) => { if (click) $("#lively").click(); return { on: $("#lively").getAttribute("aria-checked"), note: $("#lv-note").textContent, custom: !!$("#lv-l .tag"), set: LIVELY.map((k) => k + ":" + !!SET[k]).join(" ") }; },
+  hush: (kinds) => { if (kinds) { SET.hush = kinds; renderHush(); } return { shown: !$("#hush").hidden, rows: $$("#hush-list li span").map((s) => s.textContent) }; },
+  hushRestore: (k) => { const b = $$("#hush-list li").find((li) => li.querySelector("span").textContent === HUSH_NAMES[k]); if (b) b.querySelector("button").click(); return hushList(); },
+  footKey: () => $("#foot-key").textContent,
+  keyRows: () => $$(".key-row").map((r) => r.dataset.k + "=" + $(".kbtn", r).textContent),
+  agentsEmptyShow: () => { go("agents"); const b = $("#cv-board"); b.dataset.empty = ""; $("#cv-pane").classList.add("empty"); $("#cv-pane").parentElement.classList.add("empty"); $("#ag-legend").hidden = true; $("#cv-sheet").hidden = true; agentsEmpty(b); return window.__hubTest.agentsEmpty(); },
+  agentsEmpty: () => ({ shown: !!$("#cv-board .ag-empty"), line: ($("#cv-board .ae-line") || {}).textContent || "", codex: !!$("#cv-board .ae-sub"), buttons: $$("#cv-board .ae-acts .btn").map((b) => b.textContent) }),
+  mailEmpty: () => ({ none: $("#ml-grid").classList.contains("none"), title: $("#ml-acc-t").textContent, buttons: $$("#ml-grid .ml-btn").filter((b) => b.offsetParent).length }),
+  welcomeOpen: () => { showWelcome(); return true; },
+  welcomeState: () => ({ open: !$("#welcome").hidden, step: wStep, steps: wSteps().length, conn: !$(".w-conn").hidden, items: $$("#w-items > li").map((li) => li.dataset.id + (li.classList.contains("done") ? ":done" : "")) }),
+  welcomeTo: (i) => { wStep = clamp(i, 0, wSteps().length - 1); renderWelcome(); return wStep; },
+  welcomeClose: () => { $("#welcome").hidden = true; return true; },
+  wrapWait: () => ({ shown: !$("#wrap-wait").hidden, text: $("#wrap-wait").textContent }),
+  joinTeam: () => { $("#team-join").click(); return { view, subs: $$("#subnav [data-sub]").map((b) => b.dataset.sub) }; }
+});
 
 })();

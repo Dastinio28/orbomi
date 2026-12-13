@@ -340,6 +340,33 @@ function createAgents(opts) {
     convChanged(c, "done");
     return ring({ state: "done", msg: "finished its turn", topic: c.title });
   }
+  /* 0.8.6: a Codex task run in the ChatGPT / Codex desktop app is one task, not two. The app's window (ChatGPT.exe) shows the
+     Codex thread's title and starts and stops with it; when its Codex mode isn't recognised, its "chat" would double the Codex
+     thread read from Codex's own records. Same title, or a desktop ChatGPT turn moving within 20 s of a Codex turn: Codex keeps it. */
+  const normT = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 60);
+  const twinTitle = (a, b) => { const x = normT(a), y = normT(b); return !!x && !!y && (x === y || (x.length >= 12 && y.length >= 12 && (x.startsWith(y) || y.startsWith(x)))); };
+  const cxStart = (c) => { const l = c.turns[c.turns.length - 1] || {}; return l.t0 || c.t0 || c.t; };
+  function codexTwin(title, at, st) {
+    if (!cx.on) return null;
+    for (const c of convs.values()) {
+      if (c.src !== "codex" || at - c.t > CONV_TTL) continue;
+      if (title && twinTitle(title, c.title)) return c;
+      if (st === "run" && Math.abs(cxStart(c) - at) < 15000) return c;                       // both started together
+      if (st === "done" && c.state === "done" && Math.abs((c.cxAt || c.t) - at) < 15000) return c;   // both ended together
+    }
+    return null;
+  }
+  const chatTwins = new Set();
+  function dropChatTwins(cxc) {                                // a Codex thread just moved: its double in the ChatGPT app goes
+    let n = 0;
+    for (const c of [...convs.values()]) {
+      if (c.src !== "chatgpt" || !c.desk) continue;
+      const last = (c.turns[c.turns.length - 1] || {}), at = last.t1 || last.t0 || c.t;
+      const first = (c.turns[c.turns.length - 1] || {}).t0 || c.t0;
+      if (twinTitle(c.title, cxc.title) || Math.abs(first - cxStart(cxc)) < 15000 || (cxc.state === "done" && last.t1 && Math.abs(last.t1 - (cxc.cxAt || cxc.t)) < 15000)) { convs.delete(c.id); agents.delete(c.id); chatTwins.add(c.id); n++; }
+    }
+    if (n) { opts.onChange(list(), null); convChanged(null); }
+  }
   // chat assistants: ChatGPT, Claude, DeepSeek and Grok, in Chrome or Edge (the Vulqen extension) or in their desktop apps (desktop.js)
   function fromChat(b) {
     const site = String(b.site || "chatgpt").toLowerCase();
@@ -358,6 +385,11 @@ function createAgents(opts) {
     const url = S.url.test(String(b.url || "")) && !/[\s"'<>]/.test(String(b.url)) ? String(b.url).slice(0, 300) : "";
     const title = b.title && !S.generic.test(String(b.title).trim()) ? short(b.title, 120) : "";
     const win = b.desk && /^\d{1,20}$/.test(String(b.win || "")) ? String(b.win) : "";
+    if (site === "chatgpt" && b.desk && (chatTwins.has(id) || codexTwin(title, at, st))) {      // 0.8.6: the Codex thread already says it
+      chatTwins.add(id);
+      if (convs.delete(id) | agents.delete(id)) { opts.onChange(list(), null); convChanged(null); }
+      return;
+    }
     const c = conv(id, site, at, { project: "", url, state: st, msg: st === "done" ? "replied" : "is answering" });
     if (win) { c.win = win; c.desk = true; } else if (url) { c.win = ""; c.desk = false; }
     if (title) c.title = title;
@@ -634,6 +666,7 @@ function createAgents(opts) {
       const title = String(r.name || r.title || "").replace(/^[\s#>*-]+/, "");
       if (title && !/^files mentioned by the user/i.test(title)) c.title = short(title, 120);
       c.cxAt = tr.at;
+      dropChatTwins(c);
       if (tr.state === "run") startTurn(c, tr.t0 || tr.at);
       else if (tr.state === "wait") c.unread = true;
       else { const t = endTurn(c, tr.at); if (tr.t0 && tr.t0 < tr.at) t.t0 = tr.t0; c.unread = true; }
@@ -720,6 +753,7 @@ function createAgents(opts) {
     hookExe, convList, convGet, convView, convRemove, unread: () => [...convs.values()].filter((c) => c.unread).length,
     permDecide, perms: () => [...perms.keys()].map((cid) => Object.assign({ conv: cid }, permOf(cid))),
     chat: fromChat,
+    _twin: (t, at, st) => !!codexTwin(t, at || Date.now(), st || "run"),
     _test: { fromClaude, fromCodex, fromEvent, fromChat, readInbox, token: () => token, hookExe, cxPoll, expire, codexDb, ttl: CONV_TTL }
   };
 }

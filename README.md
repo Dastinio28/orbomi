@@ -114,3 +114,7 @@ _Vulqen was called Veyra until version 0.6. Old links and installs keep working 
 ## License
 
 No license has been granted: all rights reserved. The source is published for review.
+
+## Contributing
+
+Vulqen is developed by Dastan and Elyas, each with an AI coding agent. Start with [AGENTS.md](AGENTS.md) and [docs/COLLAB.md](docs/COLLAB.md).

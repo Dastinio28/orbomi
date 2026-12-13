@@ -1,0 +1,74 @@
+# AGENTS.md — read this first
+
+This file is the shared brief for every AI coding agent working on Vulqen: OpenAI Codex (Elyas), Claude Code (Dastan), or anything else. `CLAUDE.md` points here, so both tools read the same rules.
+
+## Who works here
+
+| Person | GitHub | Agent |
+|---|---|---|
+| Dastan (owner) | `Dastinio28` | Claude Code |
+| Elyas | `founder12345` | ChatGPT Codex |
+
+Both humans speak French. Answer them in French; write code, comments, commit messages, UI text and docs in **English**.
+
+## What Vulqen is
+
+A Windows desktop focus companion built with Electron: an animated 3D mascot (three.js r128) that runs focus sessions, silences distractions, and shows tasks, mail, calendar and the status of AI coding agents (Claude Code hooks, Codex notify, ChatGPT via a browser extension). A web/phone version lives in `web/public` and syncs through Firestore. Full product description: `README.md`.
+
+## Map of the code
+
+| Path | Role |
+|---|---|
+| `main.js` | Electron main process: windows (mascot, hub, splash, gate), tray, store, IPC, auto-update, self-test |
+| `preload.js` | Safe bridge between main and renderer (`contextBridge`) |
+| `agents.js` | Local HTTP server 127.0.0.1:47821-47830, token-protected: Claude Code hooks, Codex notify, extension `/ext/*` |
+| `integrations.js` | Todoist, GitHub, Linear, Notion, Jira (tokens encrypted with `safeStorage`) |
+| `mail.js` | Gmail OAuth, IMAP, iCal calendars |
+| `native.js`, `desktop.js` | Windows-native helpers (UI Automation, ChatGPT/Claude desktop apps, Outlook) |
+| `quiet.js` | Silences Windows notifications during a focus, restores them after |
+| `media.js` | Playlist play/pause through Windows SMTC (PowerShell) |
+| `team.js` | Team code, weekly totals in Firestore |
+| `review.js` | End-of-day review |
+| `renderer/vulqen.js` | The 3D mascot (model, rings, orbiting planets) |
+| `renderer/app.js` | Mascot window logic (radial menu, bubbles, focus timer) |
+| `renderer/arc.js` | Radial menu geometry |
+| `renderer/hub.*` | The hub window (tasks, agents board, inbox, settings) |
+| `renderer/brands.js`, `renderer/brand/` | Official brand logos (always real logos, never generic icons) |
+| `extension/` | Chrome/Edge MV3 extension (ChatGPT, Outlook web, site blocking) |
+| `hook/*.cs` | Small C# helpers compiled to `vulqen-hook.exe` / `vulqen-watch.exe` (`node tools/build-hook.js`) |
+| `web/public/` | Web app (vulqen.web.app). Some files are copies of `renderer/` made by `tools/build-web.js` |
+| `tools/` | Build, release, test and asset scripts |
+| `firestore.rules` | Firestore security rules (project `veyra-companion`) |
+
+## Run and test
+
+```bash
+npm install
+npm start                 # run the app
+npm run selftest          # self-test with demo data (VULQEN_SELFTEST=1)
+node tools/clip-check.js  # 3D accessories stay outside the shell
+node tools/ext-test.js    # browser extension tests
+node tools/integrations-test.js
+```
+
+Windows only. To test without touching your real data, set `VULQEN_USERDATA` to a temporary folder.
+`oauth.json` (Google OAuth client) is **not** in the repo: copy `oauth.example.json` and fill your own, or skip mail features.
+
+## How we work together (mandatory)
+
+1. **Never commit straight to `main`.** One branch per task: `elyas/<short-topic>` or `dastan/<short-topic>`.
+2. **Before starting**, pull `main` and read `docs/COLLAB.md` (who is working on what). Add a line for your task there in your first commit, so the other side does not touch the same files.
+3. **Small pull requests**, one topic each, into `main`. Fill in the PR template. `main` is protected: Elyas's PRs are merged after Dastan's review.
+4. **Run the tests above** before opening a PR and paste the result in the PR.
+5. **When you finish**, update `docs/COLLAB.md`: move your line to *Done* with a one-line summary.
+6. If two branches touch the same file, the second one rebases on `main` before merging.
+
+## Hard rules
+
+- **Never publish a release** (`tools/publish-release.js`, `npm run build:win` uploads, GitHub Releases). Every release auto-updates real users' PCs: only Dastan publishes.
+- **Never deploy** Firebase (`firebase deploy`, `npm run deploy:web`) or change `firestore.rules` without Dastan.
+- **No secrets in the repo**: no tokens, API keys, `oauth.json`, `signing.json`, `.pfx`, personal e-mails. The repo is public.
+- Bump `version` in `package.json` only in a release PR prepared by Dastan.
+- UI text in English only. Real services always show their official logo (`renderer/brand/`).
+- Keep `web/public` in sync with `renderer/` through `tools/build-web.js`, never by hand.
+- Never kill the app with `taskkill /IM Vulqen.exe` in scripts; close it from its tray or by PID.

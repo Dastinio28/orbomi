@@ -2,6 +2,7 @@
 const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, clipboard, shell, powerMonitor, safeStorage, Notification, nativeTheme } = require("electron");
 const path = require("path");
 const fs = require("fs");
+const os = require("os");
 const { spawn } = require("child_process");
 // Start-up timing (VULQEN_TIMING=1): milliseconds since the process started, written to timing.json
 const MARKS = {}, TIMING = !!process.env.VULQEN_TIMING;
@@ -33,15 +34,20 @@ const DEFAULTS = {
   block: true, activeBreaks: true, hideInShares: true, agentBubbles: true, agentToast: true, agentPerms: true, deskChats: true, mailAlerts: true, mailInFocus: false, remindMin: 10,
   quiet: true, quietApps: Quiet.DEFAULT_IDS, quietCustom: [],
   music: { url: "" },
-  keys: { focus: "Control+Alt+F", task: "Control+Alt+T", brk: "Control+Alt+B", sleep: "Control+Alt+V" },
+  /* 0.8.5: one global shortcut opens a small palette (F focus, T task, B break, A agent, V show/hide); the four old ones are optional */
+  keys: { palette: "Control+Alt+Space", focus: "", task: "", brk: "", sleep: "" },
   /* 0.8: theme (time of day: light 7:00-21:00, dark after), focus sessions in a row, evening wrap-up, her arc */
-  theme: "time", chain: 1, wrapAt: "18:30", arc: ["tasks", "focus", "agents", "music", "app"]
+  theme: "time", chain: 1, wrapAt: "18:30", arc: ["focus", "tasks", "agents"],
+  /* 0.8.5: she steps aside when the cursor works near her; battery saver (off unless turned on); bubble kinds she stopped showing */
+  stepAside: true, batterySaver: false, hush: []
 };
+const OLD_ARC = ["tasks", "focus", "agents", "music", "app"], OLD_KEYS = { focus: "Control+Alt+F", task: "Control+Alt+T", brk: "Control+Alt+B", sleep: "Control+Alt+V" };
+const HUSH_KINDS = ["mail", "event", "done", "focusEnd", "slot", "away", "nudge"];
 const THEMES = ["time", "system", "light", "dark"], ARC_IDS = ["tasks", "focus", "agents", "music", "app", "brk", "quick", "week"];
 // is the app dark right now? (the windows' own pages work it out the same way, see hub.js / app.js)
 const themeDark = (t, d = new Date()) => t === "dark" || (t === "system" && nativeTheme.shouldUseDarkColors) || ((!t || t === "time") && (d.getHours() >= 21 || d.getHours() < 7));
 const HUB_BG = () => (themeDark(settings().theme) ? "#161931" : "#E9ECFA");
-const KEY_IDS = ["focus", "task", "brk", "sleep"];
+const KEY_IDS = ["palette", "focus", "task", "brk", "sleep"];
 const ACCEL = /^((Control|Ctrl|Alt|Shift|Super|CommandOrControl)\+){1,3}([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Enter|Home|End|Insert|Delete|PageUp|PageDown|Up|Down|Left|Right)$/;
 const IT_MANAGED = !!process.execPath && process.execPath.toLowerCase().startsWith(String(process.env.ProgramFiles || "C:\\Program Files").toLowerCase() + "\\");   // per-machine MSI: IT handles updates
 
@@ -116,6 +122,7 @@ function sanitize(k, v) {
   if (k === "remindMin") return [0, 5, 10, 15, 30].includes(Number(v)) ? Number(v) : d;
   if (k === "chain") return clamp(Math.round(Number(v) || 1), 1, 4);
   if (k === "wrapAt") return v === "" ? "" : /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v)) ? String(v) : d;
+  if (k === "hush") return Array.isArray(v) ? [...new Set(v.filter((x) => HUSH_KINDS.includes(x)))] : d;
   if (k === "arc") { const a = Array.isArray(v) ? [...new Set(v.filter((x) => ARC_IDS.includes(x)))].slice(0, 5) : []; return a.length >= 3 ? a : d; }
   if (k === "keys") { const o = Object.assign({}, d), src = v && typeof v === "object" ? v : {}; for (const id of KEY_IDS) if (id in src) { const a = String(src[id] || "").replace(/\bCtrl\b/g, "Control"); o[id] = a === "" ? "" : ACCEL.test(a) ? a : o[id]; } return o; }
   return !!v;
@@ -262,7 +269,7 @@ function createWindow(hidden) {
 let drawn = false, onDrawn = null;
 function showMascot() {
   if (!win) return;
-  const go = () => { if (!win || win.isDestroyed()) return; win.setOpacity(1); sendLayout(); sendGeom(); win.webContents.send("command", { type: "spawn", tour: !store.tourDone }); mark("shown"); };
+  const go = () => { if (!win || win.isDestroyed()) return; win.setOpacity(1); sendLayout(); sendGeom(); win.webContents.send("command", { type: "spawn", tour: !store.tourDone }); mark("shown"); powerSaver = null; setTimeout(powerTick, 1500); };
   win.setOpacity(0); win.showInactive();
   if (drawn) return go();
   const t = setTimeout(() => { onDrawn = null; go(); }, 2500);
@@ -308,7 +315,18 @@ let quitting = false;
 app.on("before-quit", () => { quitting = true; });
 function quittingHub() { const h = hub; hub = null; hubReady = false; try { h.removeAllListeners("close"); h.destroy(); } catch (_) {} }
 // the hub is built hidden a little after start, so the first open is instant too
-function prepareHub() { if (SELFTEST || hub || !store.onboarded) return; openHub(undefined, { hidden: true }); }
+function prepareHub() { if (SELFTEST || hub || !store.onboarded) return; if (powerSaver) { hubPrepWait = true; return; } openHub(undefined, { hidden: true }); }
+/* 0.8.5: battery saver, off unless turned on in the app: on battery she draws fewer frames at rest, her agents' planets
+   stop orbiting while none works, and the app window is only prepared in advance once the PC is plugged in again */
+let powerSaver = null, hubPrepWait = false;
+function onBatteryNow() { if (process.env.VULQEN_BATTERY) return process.env.VULQEN_BATTERY === "1"; try { return powerMonitor.isOnBatteryPower(); } catch (_) { return false; } }
+function powerTick() {
+  const saver = !!settings().batterySaver && onBatteryNow();
+  if (saver === powerSaver) return;
+  powerSaver = saver;
+  if (win && !win.isDestroyed()) win.webContents.send("command", { type: "power", saver });
+  if (!saver && hubPrepWait) { hubPrepWait = false; setTimeout(prepareHub, 4000); }
+}
 function revealHub() { if (!hub) return; hubWanted = true; if (hubReady) { hub.show(); hub.focus(); } }
 
 /* ---------- First launch: loading screen, then the app ---------- */
@@ -363,7 +381,15 @@ function throwObjects(n) {
 }
 
 /* ---------- Cursor: clickable zones + Vulqen follows the mouse with her eyes ---------- */
-let rects = [], ignoring = true, testCursor = null;
+let rects = [], ignoring = true, testCursor = null, testButton = null;
+/* 0.8.5: she steps aside while the cursor works near her. After a short while in the ring around her (not on her),
+   she fades to 30 %. Clicks there already pass through to the window behind. On her body, clicks pass through only
+   while the cursor crosses her fast, or carries something pressed elsewhere (a selection, a window, a file).
+   Slow down or stop on her and she is all there again: one click opens her bar, press and hold carries her. */
+const ASIDE = { on: false, since: 0, out: 0, lx: 0, ly: 0, lt: 0, v: 0, btn: false, from: "" };
+const heldButton = () => { if (testButton != null) return testButton; try { const n = NATIVE || require("./native.js").native; return !!(n && n.buttons && n.buttons()); } catch (_) { return false; } };
+function setAside(on) { if (ASIDE.on === on) return; ASIDE.on = on; if (win && !win.isDestroyed()) win.webContents.send("command", { type: "aside", on }); }
+function asideAllowed() { return settings().stepAside !== false && !ui.open && !phys && !!store.tourDone && !sleeping; }
 const cursor = () => testCursor || screen.getCursorScreenPoint();
 function setIgnore(v) { if (v !== ignoring && win) { ignoring = v; win.setIgnoreMouseEvents(v, { forward: true }); } }
 function startCursor() {
@@ -371,11 +397,28 @@ function startCursor() {
   cursorTimer = setInterval(() => {
     if (!win || win.isDestroyed() || sleeping) return;
     const p = cursor();
-    if (phys && phys.mode === "drag") setIgnore(false);
+    if (phys && phys.mode === "drag") { setIgnore(false); setAside(false); }
     else {
       const b = win.getBounds(), x = p.x - b.x, y = p.y - b.y, o = offset(layout);
-      const over = Math.hypot(x - (o.x + MS / 2), y - (o.y + MS * 0.47)) < MS * 0.345 ||
-        rects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+      const d = Math.hypot(x - (o.x + MS / 2), y - (o.y + MS * 0.47)), body = MS * 0.345;
+      let over = d < body || rects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+      const now = Date.now();
+      ASIDE.v = ASIDE.v * 0.4 + 0.6 * Math.hypot(p.x - ASIDE.lx, p.y - ASIDE.ly) / Math.max(1, now - ASIDE.lt); ASIDE.lx = p.x; ASIDE.ly = p.y; ASIDE.lt = now;
+      if (asideAllowed()) {
+        const btn = heldButton();
+        if (btn && !ASIDE.btn) ASIDE.from = over && !ignoring ? "her" : "else";      // where the press started
+        if (!btn) ASIDE.from = "";
+        ASIDE.btn = btn;
+        const zone = body + Math.max(48, MS * 0.55), near = d < zone && !over;
+        if (over && ASIDE.from === "else") { over = false; setAside(true); ASIDE.out = 0; }   // dragging something across her
+        else if (ASIDE.on) {
+          if (over) { if (ASIDE.v > 1.0 && ASIDE.from !== "her") over = false; else setAside(false); }   // crossing fast: through; slowing on her: there
+          else if (d > zone + 24) { if (!ASIDE.out) ASIDE.out = now; else if (now - ASIDE.out > 260) setAside(false); }
+          else ASIDE.out = 0;
+        } else if (near) { if (!ASIDE.since) ASIDE.since = now; else if (now - ASIDE.since > 380) { setAside(true); ASIDE.out = 0; } }
+        else ASIDE.since = 0;
+        if (!near) ASIDE.since = ASIDE.on ? ASIDE.since : 0;
+      } else { ASIDE.since = 0; ASIDE.from = ""; if (ASIDE.on) setAside(false); }
       setIgnore(!over);
     }
     if (p.x === lx && p.y === ly) return;
@@ -464,9 +507,26 @@ function startWatcher() {
     if (f.pid !== process.pid) lastFgObj = f;
     const key = f.proc + "|" + f.title;
     if (key !== lastFg) { lastFg = key; win.webContents.send("foreground", { proc: f.proc, title: f.title }); }
+    distTick(f);
     fullCount = fillsScreen(f) ? Math.min(3, fullCount + 1) : 0;
     setStepAway(fullCount >= 2);
   }, 1000);
+}
+/* 0.8.6: time spent on distracting sites and apps, per day and per site (seconds), for the week's look back.
+   Only while someone is at the PC; music never counts. Titles stay on this PC. */
+const MUSIC_T = /\b(youtube music|spotify|deezer|soundcloud|apple music|tidal|amazon music)\b/i, MUSIC_P = /^(spotify|deezer|tidal|applemusic|amazonmusic|itunes|soundcloud)$/i;
+let distAt = 0, distSaved = 0;
+function distKey(f) {
+  const t = String(f.title || "").toLowerCase(), pr = String(f.proc || "").toLowerCase();
+  if (MUSIC_T.test(t) || MUSIC_P.test(pr) || /^(vulqen|electron)$/.test(pr)) return "";
+  return (settings().sites || []).find((k) => k && (t.includes(k) || (k.length > 3 && pr.includes(k.replace(/[^a-z0-9]/g, ""))))) || "";
+}
+function distTick(f, now = Date.now()) {
+  const dt = distAt ? Math.min(5000, now - distAt) : 0; distAt = now;
+  if (!dt || !f || f.pid === process.pid || locked || sleeping || idleSec() >= 90) return;
+  const key = distKey(f); if (!key) return;
+  const d = today(); d.dis = d.dis || {}; d.dis[key] = Math.round(((d.dis[key] || 0) + dt / 1000) * 10) / 10;
+  if (now - distSaved > 30000) { distSaved = now; saveStore(); }
 }
 // A game or a video in full screen: Vulqen hides and stops drawing, so the full-screen app keeps all its speed.
 // Not when it is one of the distracting sites during a focus: then she stays, that is her job.
@@ -594,6 +654,31 @@ function removeOldInstall() {
   });
 }
 // After the rename the old exe (Veyra.exe, Veyra-beta.exe) is gone: point "Start with Windows" at Vulqen.
+/* 0.8.5, once: an arc or shortcuts never changed from the old defaults move to the new ones (3 buttons, one palette shortcut) */
+function migrate085() {
+  if (store.mig085) return;
+  const u = store.settings;
+  if (u && typeof u === "object") {
+    if (Array.isArray(u.arc) && u.arc.join() === OLD_ARC.join()) delete u.arc;
+    if (u.keys && typeof u.keys === "object" && KEY_IDS.slice(1).every((k) => (u.keys[k] || "") === OLD_KEYS[k])) delete u.keys;
+  }
+  store.mig085 = true; saveStore();
+}
+/* what is installed on this PC, so the first-run setup only offers what is there (0.8.5) */
+function detectInstalled() {
+  const home = os.homedir(), la = process.env.LOCALAPPDATA || path.join(home, "AppData", "Local");
+  const has = (p) => { try { return fs.existsSync(p); } catch (_) { return false; } };
+  const onPath = (exe) => String(process.env.PATH || "").split(";").some((d) => d && (has(path.join(d, exe + ".cmd")) || has(path.join(d, exe + ".exe")) || has(path.join(d, exe + ".ps1"))));
+  return {
+    claude: has(path.join(home, ".claude")) || onPath("claude"),
+    codex: has(path.join(process.env.CODEX_HOME || path.join(home, ".codex"))) || onPath("codex"),
+    outlook: has(path.join(la, "Packages", "Microsoft.OutlookForWindows_8wekyb3d8bbwe")),
+    chrome: !!browserExe("chrome"), edge: !!browserExe("edge"),
+    chatgpt: has(path.join(la, "Packages")) && (() => { try { return fs.readdirSync(path.join(la, "Packages")).some((d) => /^OpenAI\.(ChatGPT|Codex)/i.test(d)); } catch (_) { return false; } })(),
+    claudeApp: has(path.join(la, "AnthropicClaude")) || has(path.join(la, "Claude-Data"))
+  };
+}
+ipcMain.handle("detect:get", () => detectInstalled());
 function migrateAutostart() {
   if (SELFTEST || process.env.VULQEN_USERDATA || !app.isPackaged) return;
   const RUN = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -781,6 +866,7 @@ ipcMain.on("settings:set", (_e, patch) => {
   if (cur.onTop !== before.onTop) applyOnTop();
   if (cur.hideInShares !== before.hideInShares) applyProtection();
   if (JSON.stringify(cur.keys) !== JSON.stringify(before.keys)) registerKeys();
+  if (cur.batterySaver !== before.batterySaver) { powerSaver = null; powerTick(); }
   if (cur.theme !== before.theme && hub && !hub.isDestroyed()) hub.setBackgroundColor(HUB_BG());
   if (focusState.mode === "focus" && JSON.stringify([cur.quiet, cur.quietApps, cur.quietCustom]) !== JSON.stringify([before.quiet, before.quietApps, before.quietCustom])) { stopQuiet(); startQuiet(); }
   broadcast("settings", cur);
@@ -845,10 +931,29 @@ function openConv(id) {
 }
 // Vulqen asleep or hidden: a finished task or a question shows as a Windows notification instead of a bubble
 const notes = new Map();                                 // conversation -> its Windows notifications
+/* 0.8.5: away = she is hidden or asleep, or nobody touched the PC for 2 minutes (a bubble would fade unseen) */
+const idleSec = () => { if (SELFTEST && !process.env.VULQEN_IDLE) return 0; if (process.env.VULQEN_IDLE) return +process.env.VULQEN_IDLE; try { return powerMonitor.getSystemIdleTime(); } catch (_) { return 0; } };
+function userAway() { return sleeping || !win || win.isDestroyed() || !win.isVisible() || idleSec() >= 120; }
+/* 0.8.5: what the user is already looking at gets no bubble: the agent's own app, or the terminal or editor of its project */
+const TERM_WIN = /^(windowsterminal|wt|openconsole|conhost|cmd|powershell|pwsh|mintty|bash|wezterm-gui|alacritty|hyper|tabby|warp|code|code - insiders|cursor|windsurf|zed|idea64|pycharm64|webstorm64|rider64|goland64|clion64|devenv)$/i;
+const BROWSER_WIN = /^(chrome|msedge|firefox|brave|opera|vivaldi|arc)$/i;
+const SITE_WORD = { chatgpt: /chatgpt/i, claudeai: /claude/i, deepseek: /deepseek/i, grok: /grok/i };
+function lookingAt(a) {
+  if (SELFTEST && !process.env.VULQEN_LOOKTEST) return false;
+  const f = lastFgObj; if (!f || !a) return false;
+  const pr = String(f.proc || "").replace(/\.exe$/i, ""), ti = String(f.title || "");
+  const proj = a.project ? String(a.project).toLowerCase() : "";
+  if (CHAT_KINDS.has(a.kind)) {
+    if (a.desk) return (a.kind === "chatgpt" && /^chatgpt/i.test(pr)) || (a.kind === "claudeai" && /^claude$/i.test(pr)) || (a.kind === "grok" && /grok/i.test(pr)) || (a.kind === "deepseek" && /deepseek/i.test(pr));
+    return BROWSER_WIN.test(pr) && !!(SITE_WORD[a.kind] && SITE_WORD[a.kind].test(ti));
+  }
+  if ((a.kind === "claude" && /^claude$/i.test(pr)) || (a.kind === "codex" && /^(codex|chatgpt)$/i.test(pr))) return true;
+  return TERM_WIN.test(pr) && (!!proj && ti.toLowerCase().includes(proj) || (a.kind === "claude" && /claude/i.test(ti)) || (a.kind === "codex" && /codex/i.test(ti)));
+}
 function agentNote(a) {
   const s = settings();
   if (!s.agentToast || a.quiet || !Notification.isSupported()) return false;
-  if (!(sleeping || !win || win.isDestroyed() || !win.isVisible())) return false;
+  if (!userAway()) return false;
   const verb = a.state === "wait" ? "needs you" : a.state === "err" ? "failed" : CHAT_KINDS.has(a.kind) ? "replied" : "is done";
   const nb = /^\d+$/.test(a.tag || "") ? " " + a.tag : "";
   const n = new Notification({ title: a.name + nb + " " + verb + (a.project ? " · " + a.project : ""), body: a.topic || "", icon: logoFor(a.kind) });
@@ -942,11 +1047,13 @@ function startAgents() {
     permAtAgent: () => atAgentWindow(),
     onPerm: () => updateTray(),
     onChange: (list, changed) => {
+      trackWait(list);
       if (win && !win.isDestroyed()) win.webContents.send("agents", list);
       hubSend("agents", agentsStatus());
       if (tray) tray.setToolTip(badgeDesc());
       updateBadge();
       if (changed && ["wait", "done", "err"].includes(changed.state) && !changed.quiet) {
+        if (changed.state === "done" && !userAway() && lookingAt(changed)) return;   // 0.8.5: its planet is absorbed, without a word
         if (agentNote(changed)) return;
         if (settings().agentBubbles) cmd({ type: "agent", a: changed });
       }
@@ -1178,6 +1285,12 @@ ipcMain.handle("music:state", () => musicView());
 /* ---------- Keyboard shortcuts (work from any app) ---------- */
 let keyErrors = {};
 const KEY_ACTIONS = {
+  // 0.8.5: one shortcut, then one letter (F focus, T task, B break, A agent, V show/hide), in her bubble
+  palette: () => {
+    if (!win || win.isDestroyed()) return;
+    const go = () => { if (!win || win.isDestroyed()) return; win.focus(); cmd({ type: "keys" }); };
+    if (sleeping) { wake(); setTimeout(go, 1100); } else go();
+  },
   focus: () => { if (focusState.mode === "focus") cmd({ type: "stopfocus" }); else { if (sleeping) wake(); cmd({ type: "focus", min: store.focusMin || 25 }); } },
   task: () => { if (sleeping) wake(); if (win && !win.isDestroyed()) { win.focus(); cmd({ type: "quickadd" }); } },
   brk: () => { if (focusState.mode === "pause") cmd({ type: "stopfocus" }); else { if (sleeping) wake(); cmd({ type: "break" }); } },
@@ -1191,8 +1304,24 @@ function registerKeys() {
     const a = k[id]; if (!a) continue;
     try { if (!globalShortcut.register(a, KEY_ACTIONS[id])) keyErrors[id] = "taken"; } catch (_) { keyErrors[id] = "invalid"; }
   }
+  // 0.8.5: the default quick-keys shortcut held by another app (Ctrl+Alt+Space often is): the first free one of these, kept in the settings
+  if (keyErrors.palette === "taken" && k.palette === DEFAULTS.keys.palette && !SELFTEST) {
+    for (const alt of ["Control+Alt+Q", "Control+Shift+Space", "Alt+Shift+Space"]) {
+      if (Object.values(k).includes(alt)) continue;
+      let ok = false; try { ok = globalShortcut.register(alt, KEY_ACTIONS.palette); } catch (_) {}
+      if (!ok) continue;
+      delete keyErrors.palette; k.palette = alt;
+      store.settings = Object.assign(userSettings(), { keys: Object.assign({}, userSettings().keys, { palette: alt }) }); saveStore();
+      broadcast("settings", settings()); break;
+    }
+  }
   hubSend("keys", { keys: k, errors: keyErrors });
 }
+ipcMain.on("blur:me", () => { if (win && !win.isDestroyed() && win.isFocused()) win.blur(); });
+ipcMain.on("hush:clear", (_e, kind) => {                                         // 0.8.5: a kind she quieted comes back
+  const k = typeof kind === "string" ? kind : "", cur = userSettings().hush || [];
+  ipcMain.emit("settings:set", {}, { hush: k ? cur.filter((x) => x !== k) : [] });
+});
 ipcMain.on("keys:pause", (_e, on) => { if (on) { try { globalShortcut.unregisterAll(); } catch (_) {} } else registerKeys(); });   // while a new shortcut is being typed
 
 /* ---------- Teams (see team.js and firestore.rules) ---------- */
@@ -1295,10 +1424,28 @@ function logDistract(key, kind) {
 }
 /* ======== 0.8: the day on a line (A3), the best slot (F4), the evening wrap-up (T3), the theme (V1) ======== */
 let pauseFrom = 0;
+/* 0.8.5: minutes her agents spent waiting for an answer today (closed waits + the ones still open) */
+function agentWaitMin(now = Date.now()) {
+  const d = (store.stats && store.stats.days && store.stats.days[dayKey(new Date(now))]) || {};
+  let ms = d.agentWaitMs || 0;
+  for (const t0 of Object.values(waitOpen)) ms += Math.max(0, now - Math.max(t0, new Date(now).setHours(0, 0, 0, 0)));
+  return Math.round(ms / 60000);
+}
+const waitOpen = {};   // agent id -> when it started waiting
+function trackWait(list) {
+  const now = Date.now(), live = new Set();
+  for (const a of list || []) {
+    if (a.state === "wait") { live.add(a.id); if (!waitOpen[a.id]) waitOpen[a.id] = now; }
+  }
+  for (const id of Object.keys(waitOpen)) if (!live.has(id)) {
+    const t0 = Math.max(waitOpen[id], new Date(now).setHours(0, 0, 0, 0)); delete waitOpen[id];
+    const d = today(); d.agentWaitMs = (d.agentWaitMs || 0) + Math.max(0, now - t0); saveStore();
+  }
+}
 function dayView(now = Date.now()) {
   const d0 = new Date(now); d0.setHours(0, 0, 0, 0); const from = d0.getTime();
   const pick = (log) => (log || []).filter((x) => x[0] >= from && x[0] < now + 60000);
-  return { from, now, focus: pick(store.focusLog), breaks: pick(store.breakLog), distract: pick(store.distractLog).map((x) => [x[0], String(x[1] || "").slice(0, 40)]), live: focusState.mode !== "repos" ? { mode: focusState.mode, start: focusState.end - focusState.dur, end: focusState.end } : null };
+  return { from, now, focus: pick(store.focusLog), breaks: pick(store.breakLog), distract: pick(store.distractLog).map((x) => [x[0], String(x[1] || "").slice(0, 40)]), agentWait: agentWaitMin(now), live: focusState.mode !== "repos" ? { mode: focusState.mode, start: focusState.end - focusState.dur, end: focusState.end } : null };
 }
 ipcMain.handle("day:get", () => dayView());
 function slotView() {
@@ -1339,9 +1486,10 @@ function wrapCheck(nowD = new Date()) {
   if (nowD < at || nowD - at > 4 * 3600000 || focusState.mode === "focus") return;
   const list = (store.tasks || []).filter((t) => !t.day || t.day <= dk);
   store.wrapDay = dk; saveStore();
-  if (!list.length) return;
+  const wait = agentWaitMin();
+  if (!list.length && wait < 1) return;
   const done = list.filter((t) => t.done).length;
-  cmd({ type: "wrap", done, left: list.length - done });
+  cmd({ type: "wrap", done, left: list.length - done, wait });
 }
 ipcMain.on("goodnight", () => { if (win && !sleeping) cmd({ type: "goodnight" }); });
 ipcMain.on("break:start", () => { if (!win) return; if (sleeping) wake(); cmd({ type: "break" }); });
@@ -1366,7 +1514,7 @@ function provCfg(id) { const it = (store.integrations || {})[id]; if (!it) retur
 let mailSrv = null, heldMail = [];
 const MAIL_OPEN = /^https:\/\/([a-z0-9-]+\.)*(google\.com|live\.com|outlook\.com|office\.com|office365\.com|microsoft\.com|cloud\.microsoft|yahoo\.com|icloud\.com|gmx\.com|gmx\.fr|gmx\.net|orange\.fr|free\.fr|sfr\.fr|laposte\.net|aol\.com|fastmail\.com|zoom\.us|webex\.com|whereby\.com|jit\.si|discord\.gg)(\/|$)/i;
 function oauthCfg() { try { return JSON.parse(fs.readFileSync(path.join(__dirname, "oauth.json"), "utf8")); } catch (_) { return {}; } }
-function mailHidden() { return sleeping || !win || win.isDestroyed() || !win.isVisible(); }
+function mailHidden() { return userAway(); }
 function startMail() {
   if (mailSrv || SELFTEST && !process.env.VULQEN_MAILTEST) return;
   mailSrv = createMail({
@@ -1382,7 +1530,18 @@ function startMail() {
 function mailSrvNew(list) {
   if (!settings().mailAlerts) return;
   if (focusState.mode === "focus" && !settings().mailInFocus) { heldMail.push(...list); return; }   // a focus is never broken by mail: told after
-  mailAlert(list);
+  mailGroup(list);
+}
+let mailGroupAt = 0, mailPend = [], mailPendT = null;
+const MAIL_GAP = () => (process.env.VULQEN_MAILGAP ? +process.env.VULQEN_MAILGAP : SELFTEST ? 0 : 20 * 60000);
+function mailGroup(list) {
+  const now = Date.now(), gap = MAIL_GAP();
+  if (!mailPend.length && now - mailGroupAt >= gap) { mailGroupAt = now; mailAlert(list); return; }
+  mailPend.push(...list);
+  if (!mailPendT) mailPendT = setTimeout(() => {
+    mailPendT = null; const l = mailPend; mailPend = []; mailGroupAt = Date.now();
+    if (settings().mailAlerts && l.length) { if (focusState.mode === "focus" && !settings().mailInFocus) heldMail.push(...l); else mailAlert(l); }
+  }, Math.max(1000, mailGroupAt + gap - now));
 }
 function mailAlert(list) {
   if (!list.length) return;
@@ -1580,9 +1739,12 @@ app.whenReady().then(async () => {
   if (!LOCKED) return;
   store = loadStore();
   if (justMigrated) saveStore();
+  migrate085();
   setTimeout(removeOldInstall, LOGIN ? 30000 : 6000);                            // cheap check, off the start-up path
   if (store.migV !== VERSION) { setTimeout(migrateAutostart, LOGIN ? 32000 : 6500); store.migV = VERSION; saveStore(); }   // once per version
   for (const ev of ["lock-screen", "suspend"]) powerMonitor.on(ev, () => { locked = true; updatePause(); });
+  for (const ev of ["on-battery", "on-ac"]) powerMonitor.on(ev, () => powerTick());
+  setInterval(powerTick, 60000);
   for (const ev of ["unlock-screen", "resume"]) powerMonitor.on(ev, () => { locked = false; updatePause(); });
   MS = settings().size;
   try {
@@ -1866,6 +2028,136 @@ async function selfTest084(report, { wait, js, shot }) {
     hub.setBounds(b0);
   } catch (e) { r.error = String(e && e.stack || e); }
 }
+/* ---------- Self-test of 0.8.6 (VULQEN_TEST086=1): the week's distractions, the sidebar, distraction time, the Codex twin ---------- */
+async function selfTest086(report, { wait, js, shot }) {
+  const r = report.v086 = {}, H = (c) => js(c, hub);
+  try {
+    const ws = Review.weekStart(Date.now()), mk = (i) => dayKey(new Date(ws + i * 864e5 + 3600e3));
+    store.stats = store.stats || { days: {} }; store.stats.days = store.stats.days || {};
+    const data = [["youtube", [52, 30, 75, 12, 0, 95, 40]], ["reddit", [10, 22, 0, 18, 9, 30, 0]], ["netflix", [0, 0, 0, 0, 0, 110, 60]], ["instagram", [8, 6, 12, 4, 7, 15, 9]]];
+    for (let i = 0; i < 7; i++) { const d = store.stats.days[mk(i)] || (store.stats.days[mk(i)] = { focusMin: 0, sessions: 0, tasksDone: 0 }); d.dis = {}; for (const [k, m] of data) if (m[i]) d.dis[k] = m[i] * 60; }
+    store.distractLog = (store.distractLog || []).concat([[ws + 3600e3, "youtube"], [ws + 7200e3, "youtube"], [ws + 9000e3, "reddit"]]); saveStore();
+    r.review = Review.compute(store, Date.now()).distract;
+    const fake = { proc: "chrome", title: "Cats - YouTube - Google Chrome", pid: 1 };
+    const before = (today().dis || {}).youtube || 0; distAt = 0; distTick(fake, Date.now() - 3000); distTick(fake, Date.now()); r.distTick = Math.round((((today().dis || {}).youtube || 0) - before) * 10) / 10;
+    r.musicNot = distKey({ proc: "chrome", title: "Lo-fi - YouTube Music" }) === "";
+    openHub("review"); for (let i = 0; i < 40 && !(hub && hubReady); i++) await wait(100); await wait(1500);
+    await H(`__hubTest.go("review")`); await wait(1800);
+    r.rows = await H(`[...document.querySelectorAll("#rd-list li")].map((l) => l.innerText.split(String.fromCharCode(10)).join(" | "))`);
+    r.nav = await H(`[...document.querySelectorAll(".nav [data-grp], .nav .nav-sec")].filter((e) => !e.hidden && e.offsetParent).map((e) => e.textContent.trim())`);
+    r.subnavHidden = await H(`document.getElementById("subnav").hidden`);
+    await shot("v086-week", hub);
+    await H(`document.getElementById("main").scrollTop = 99999; 1`); await wait(500); await shot("v086-week-dist", hub);
+    for (const v of ["home", "focus", "tasks", "agents", "mail", "vulqen"]) { await H(`__hubTest.go("${v}")`); await wait(500); }
+    r.goOk = await H(`document.querySelector(".nav [data-grp].on") && document.querySelector(".nav [data-grp].on").dataset.grp`);
+    await shot("v086-settings", hub);
+    r.twinTitleNoCodex = agentSrv ? agentSrv._twin("Refactor auth", Date.now(), "run") : null;
+  } catch (e) { r.error = String(e && e.stack || e); }
+}
+/* ---------- Self-test of 0.8.5 (VULQEN_TEST085=1 with VULQEN_SELFTEST): one bubble at a time, Allow/Deny in the bubble, quiet kinds,
+   quick keys, click / double-click / hold, stepping aside, battery saver, wrap-up with the agents' wait, what is looked at, mail groups ---------- */
+async function selfTest085(report, { wait, js, shot }) {
+  const r = report.v085 = {}, V = (c) => js(c), Q = () => V(`__vulqenTest.queue()`);
+  const box = () => { const b = win.getBounds(), o = offset(layout); return { cx: b.x + o.x + MS / 2, cy: b.y + o.y + MS * 0.47 }; };
+  try {
+    store.tourDone = true; saveStore();
+    if (hub && !hub.isDestroyed()) hub.hide();
+    ipcMain.emit("settings:set", {}, { bubbles: true, stepAside: true, batterySaver: false, hush: [], agentBubbles: true });
+    await V(`__vulqenTest.stop()`); await V(`__vulqenTest.qReset()`); await wait(400);
+    // 5: one bubble, the most urgent first, "+N" for the rest
+    await V(`__vulqenTest.notify({ kind: "mail", key: "mail", text: "New email from Lina: “Signed quote”", ms: 20000, action: { label: "Open", run: () => {} } })`);
+    await V(`__vulqenTest.notify({ kind: "done", key: "ag:x", text: "Codex is done: “refactor auth”", ms: 20000, brand: "codex", tone: "done", action: { label: "Open", run: () => {} } })`);
+    await V(`__vulqenTest.notify({ kind: "wait", key: "ag:y", text: "Claude Code 2 needs you.", ms: 20000, brand: "claude", action: { label: "Open", run: () => {} } })`);
+    await wait(500); r.q1 = await Q(); await shot("v085-queue");
+    await V(`__vulqenTest.more()`); await wait(700); r.q2 = await Q();
+    await V(`__vulqenTest.expire()`); await wait(900); r.q3 = await Q();
+    await V(`__vulqenTest.qReset()`); await wait(300);
+    // during a focus: only the urgent ones; the rest when it ends
+    await V(`__vulqenTest.startFocus(25)`); await wait(3400);
+    await V(`__vulqenTest.notify({ kind: "done", key: "ag:z", text: "Claude Code is done.", ms: 8000 })`);
+    await V(`__vulqenTest.notify({ kind: "mail", key: "mail", text: "New email from Bob.", ms: 8000 })`);
+    r.inFocus = await Q();
+    await V(`__vulqenTest.notify({ kind: "wait", key: "ag:w", text: "Codex needs you.", ms: 6000 })`); await wait(400); r.urgentInFocus = await Q();
+    await V(`__vulqenTest.stopNow()`); await wait(700); await V(`__vulqenTest.expire()`); await wait(3400); r.afterFocus = await Q();
+    await V(`__vulqenTest.qReset()`); await wait(300);
+    // 9: a kind left unanswered five times goes quiet; one click brings it back
+    for (let i = 0; i < 5; i++) { await V(`__vulqenTest.notify({ kind: "slot", key: "slot", text: "Hold 10:00-12:00 for a focus?", ms: 20000, action: { label: "Hold it", run: () => {} } })`); await wait(250); await V(`__vulqenTest.expire()`); await wait(250); }
+    await wait(900); r.hushed = (settings().hush || []).slice(); r.hushBubble = await Q(); await shot("v085-hushed");
+    await V(`__vulqenTest.notify({ kind: "slot", key: "slot", text: "Hold it?", ms: 5000, action: { label: "Hold it", run: () => {} } })`); r.quietCount = (await Q()).quiet;
+    ipcMain.emit("hush:clear", {}, "slot"); await wait(400); r.hushAfterClear = (settings().hush || []).slice();
+    await V(`__vulqenTest.qReset()`); await wait(300);
+    // 11: Allow once / Deny right in the bubble
+    cmd({ type: "agent", a: { id: "perm-t", kind: "claude", name: "Claude Code", state: "wait", perm: true, msg: "needs your permission", conv: "perm-c", project: "demo", tag: "C" } });
+    await wait(700); r.perm = await Q(); await shot("v085-perm");
+    await V(`__vulqenTest.qReset()`); await wait(300);
+    // 4: quick keys
+    r.keys = await V(`__vulqenTest.keys()`); await wait(400); await shot("v085-keys");
+    r.keyF = await V(`__vulqenTest.keyPress("f")`); await wait(3400);
+    await V(`__vulqenTest.keys()`); r.keyF2 = await V(`__vulqenTest.keyPress("F")`); await wait(400);
+    await V(`__vulqenTest.keys()`); r.keyEsc = await V(`__vulqenTest.keyPress("Escape")`);
+    await V(`__vulqenTest.qReset()`); await wait(400);
+    // 3: click = bar, again = closed, double-click = the app, triple-click = sleep; the arc has 3 buttons, Music only with a playlist
+    r.arc = await V(`__vulqenTest.arc()`);
+    ipcMain.emit("settings:set", {}, { arc: ["focus", "tasks", "agents", "music"] }); await wait(500); r.arcMusicNoPlaylist = await V(`__vulqenTest.arc()`);
+    ipcMain.emit("settings:set", {}, { arc: ["focus", "tasks", "agents"] }); await wait(500);
+    r.click1 = await V(`__vulqenTest.clickSim(1)`); await wait(1200); r.click1b = await V(`__vulqenTest.clickSim(1)`); await wait(1200);
+    const hubWas = !!(hub && !hub.isDestroyed() && hub.isVisible());
+    r.dbl = await V(`__vulqenTest.clickSim(2)`); await wait(1500); r.dblHub = { before: hubWas, after: !!(hub && !hub.isDestroyed() && hub.isVisible()) };
+    if (hub && !hub.isDestroyed()) hub.hide(); await wait(500);
+    // 15: stepping aside, with the cursor and the button driven here (the main process decides)
+    resetPosition(); await wait(700);
+    let c = box(); const far = { x: c.cx - 600, y: c.cy - 400 }, near = { x: c.cx - (MS * 0.345 + 30), y: c.cy }, on = { x: c.cx, y: c.cy };
+    testButton = false; testCursor = far; await wait(300);
+    r.asideFar = { aside: ASIDE.on, ignoring };
+    testCursor = near; await wait(700); r.asideNear = { aside: ASIDE.on, ignoring, css: await V(`__vulqenTest.aside()`) }; await shot("v085-aside");
+    for (let i = 0; i < 3; i++) { testCursor = { x: on.x + (i % 2 ? 60 : -60), y: on.y }; await wait(55); }
+    testCursor = { x: on.x + 3, y: on.y }; await wait(52); r.asideCross = { aside: ASIDE.on, ignoring, v: Math.round(ASIDE.v * 100) / 100 };
+    testCursor = on; await wait(260); r.asideSettle = { aside: ASIDE.on, ignoring };
+    r.clickAfterAside = await V(`__vulqenTest.clickSim(1)`); await wait(1200); await V(`__vulqenTest.bar(false)`); await wait(1200);
+    // press on her and hold: never let through, she follows
+    testCursor = near; await wait(700); testCursor = on; await wait(300);
+    testButton = true; await wait(120); r.holdOnHer = { aside: ASIDE.on, ignoring, from: ASIDE.from };
+    r.drag = await V(`__vulqenTest.dragSimMe(60)`); await wait(200); testButton = false; await wait(1200);
+    resetPosition(); await wait(800); c = box();
+    // a drag that started elsewhere crosses her: it goes through, then she comes back
+    testCursor = { x: c.cx - (MS * 0.345 + 30), y: c.cy }; await wait(120); testButton = true; await wait(120);
+    testCursor = { x: c.cx, y: c.cy }; await wait(160); r.dragFromElsewhere = { aside: ASIDE.on, ignoring, from: ASIDE.from };
+    testButton = false; await wait(160); r.dragReleased = { aside: ASIDE.on, ignoring };
+    // off: never
+    ipcMain.emit("settings:set", {}, { stepAside: false }); testCursor = far; await wait(200); testCursor = { x: c.cx - (MS * 0.345 + 30), y: c.cy }; await wait(700);
+    r.asideOff = { aside: ASIDE.on, ignoring };
+    ipcMain.emit("settings:set", {}, { stepAside: true }); testCursor = null; testButton = null; await wait(300);
+    // 16: battery saver, off by default
+    r.saverDefault = DEFAULTS.batterySaver;
+    process.env.VULQEN_BATTERY = "1"; powerSaver = null; powerTick(); await wait(300); r.saverOffOnBattery = await V(`__vulqenTest.saver()`);
+    ipcMain.emit("settings:set", {}, { batterySaver: true }); await wait(400); r.saverOnBattery = await V(`__vulqenTest.saver()`);
+    process.env.VULQEN_BATTERY = "0"; powerTick(); await wait(300); r.saverOnAC = await V(`__vulqenTest.saver()`);
+    delete process.env.VULQEN_BATTERY; ipcMain.emit("settings:set", {}, { batterySaver: false }); await wait(300);
+    // 12: the wrap-up says how long the agents waited
+    const d = today(); d.agentWaitMs = 42 * 60000; store.wrapDay = null; saveStore();
+    const at = new Date(Date.now() - 60000); ipcMain.emit("settings:set", {}, { wrapAt: String(at.getHours()).padStart(2, "0") + ":" + String(at.getMinutes()).padStart(2, "0") });
+    await V(`__vulqenTest.qReset()`); wrapCheck(new Date()); await wait(700); r.wrap = await Q(); r.dayWait = dayView().agentWait; await shot("v085-wrap");
+    ipcMain.emit("settings:set", {}, { wrapAt: "18:30" }); await V(`__vulqenTest.qReset()`);
+    // 7: what the user looks at
+    process.env.VULQEN_LOOKTEST = "1"; const fgWas = lastFgObj;
+    lastFgObj = { proc: "WindowsTerminal", title: "✳ Claude Code" }; r.lookTerm = lookingAt({ kind: "claude", project: "api" });
+    lastFgObj = { proc: "chrome", title: "ChatGPT - Google Chrome" }; r.lookWeb = lookingAt({ kind: "chatgpt" });
+    lastFgObj = { proc: "WINWORD", title: "Report - Word" }; r.lookWord = lookingAt({ kind: "claude", project: "api" });
+    lastFgObj = fgWas; delete process.env.VULQEN_LOOKTEST;
+    // 6: away = hidden, asleep or 2 min without input
+    process.env.VULQEN_IDLE = "200"; r.awayIdle = userAway(); process.env.VULQEN_IDLE = "5"; r.awayActive = userAway(); delete process.env.VULQEN_IDLE;
+    // 8: mail in groups
+    process.env.VULQEN_MAILGAP = "2500"; mailGroupAt = 0; mailPend = [];
+    mailGroup([{ from: "Ana", subject: "Hi", url: "", kind: "imap" }]); mailGroup([{ from: "Bo", subject: "Lunch", url: "", kind: "imap" }]); mailGroup([{ from: "Cy", subject: "Docs", url: "", kind: "imap" }]);
+    r.mailPending = mailPend.length; await wait(3200); r.mailFlushed = { pending: mailPend.length, q: await Q() };
+    delete process.env.VULQEN_MAILGAP; await V(`__vulqenTest.qReset()`);
+    // 13: what is installed; the migration of old defaults
+    r.detect = detectInstalled();
+    const keep = store.settings; store.settings = { arc: OLD_ARC.slice(), keys: { ...OLD_KEYS } }; store.mig085 = false; migrate085();
+    r.migrated = { arc: settings().arc, keys: settings().keys }; store.settings = keep; saveStore();
+    r.keysRegistered = { palette: settings().keys.palette, errors: keyErrors };
+  } catch (e) { r.error = String(e && e.stack || e); }
+}
 /* ---------- Self-test of 0.8.0 (VULQEN_TEST080=1 with VULQEN_SELFTEST): theme, Next up, Top 3, wrap-up, palette, profiles, arc, chains, slot, day line, rhythm ---------- */
 async function selfTest080(report, { wait, js, shot }) {
   const r = report.v080 = {}, H = (c) => js(c, hub), V = (c) => js(c), day = (h, m = 0) => { const d = new Date(); d.setHours(h, m, 0, 0); return d; };
@@ -2063,7 +2355,7 @@ async function arcTest(out, { wait, js, shot }) {
       const openMs = Date.now() - t0;
       await wait(250); await shot("arc-" + name);
       const st = await js(`__vulqenTest.arcInfo()`);
-      const btns = await js(`[...document.querySelectorAll("#bar [data-act]")].map((b) => { const q = b.getBoundingClientRect(); return [Math.round(q.left + q.width / 2), Math.round(q.top + q.height / 2)]; })`);
+      const btns = await js(`[...document.querySelectorAll("#bar [data-act]:not([hidden])")].map((b) => { const q = b.getBoundingClientRect(); return [Math.round(q.left + q.width / 2), Math.round(q.top + q.height / 2)]; })`);
       if (c === "br" && size === 96) {
         // a second click on an option's button closes that option (real clicks, not script calls)
         const click = async (k) => { win.webContents.sendInputEvent({ type: "mouseMove", x: btns[k][0], y: btns[k][1] }); win.webContents.sendInputEvent({ type: "mouseDown", x: btns[k][0], y: btns[k][1], button: "left", clickCount: 1 }); await wait(40); win.webContents.sendInputEvent({ type: "mouseUp", x: btns[k][0], y: btns[k][1], button: "left", clickCount: 1 }); await wait(700); return js(`__vulqenTest.info().card`); };
@@ -2115,7 +2407,7 @@ async function runSelfTest(first) {
       for (let i = 0; i < 120 && !(hub && hub.isVisible()); i++) await wait(100);
       await wait(1500);
       report.tourDone = !!store.tourDone;
-      if (hub) { await shot("hub-welcome-1", hub); await js("__hubTest.welcomeNext()", hub); await wait(900); await shot("hub-welcome-2", hub); await js("__hubTest.welcomeNext()", hub); await wait(900); await shot("hub-welcome-3", hub); await js("__hubTest.welcomeNext()", hub); await wait(900); await shot("hub-welcome-4", hub); await js("__hubTest.welcomeNext()", hub); await wait(900); }
+      if (hub) { await shot("hub-welcome-1", hub); await js("__hubTest.welcomeNext()", hub); await wait(900); await shot("hub-welcome-2", hub); await js("__hubTest.welcomeNext()", hub); await wait(900); await shot("hub-welcome-3", hub); await js("__hubTest.welcomeNext()", hub); await wait(900); await shot("hub-welcome-4", hub); await js("__hubTest.welcomeNext()", hub); await wait(900); await shot("hub-welcome-5", hub); await js("__hubTest.welcomeNext()", hub); await wait(900); }
     } else {
       await new Promise((r) => (mascotReady ? r() : win.once("ready-to-show", r)));
     }
@@ -2137,7 +2429,7 @@ async function runSelfTest(first) {
     ipcMain.emit("settings:set", {}, { size: 96 }); await wait(1200);
     await js(`__vulqenTest.bar(true)`); await wait(1800); await shot("bar-open");
     // hover: the pill slides from service to service, each icon moves
-    const btns = await js(`[...document.querySelectorAll("#bar [data-act]")].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })`);
+    const btns = await js(`[...document.querySelectorAll("#bar [data-act]:not([hidden])")].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })`);
     for (let k = 0; k < btns.length; k++) { win.webContents.sendInputEvent({ type: "mouseMove", x: btns[k][0], y: btns[k][1] }); await wait(110); await shot("hover-" + k + "a"); await wait(260); await shot("hover-" + k + "b"); }
     win.webContents.sendInputEvent({ type: "mouseMove", x: 2, y: 2 }); await wait(300);
     // a click somewhere else on the screen (the window loses focus) must leave the bar open...
@@ -2197,6 +2489,8 @@ async function runSelfTest(first) {
     if (process.env.VULQEN_TEST080) await selfTest080(report, { wait, js, shot });
     if (process.env.VULQEN_TEST083) await selfTest083(report, { wait, js, shot });
     if (process.env.VULQEN_TEST084) await selfTest084(report, { wait, js, shot });
+    if (process.env.VULQEN_TEST085) await selfTest085(report, { wait, js, shot });
+    if (process.env.VULQEN_TEST086) await selfTest086(report, { wait, js, shot });
     report.info = await js(`__vulqenTest.info()`);
   } catch (e) { report.error = String(e && e.stack || e); }
   report.errors = errors;
