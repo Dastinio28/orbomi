@@ -136,7 +136,7 @@ function layoutUI() {
     c.style.setProperty("--tx", clamp(cx - x, 24, cw - 24) + "px");
   }
   if (open.bar && !anim && !barBusy) drawDrop(shapeAt({ geo: barGeo() }, 1), 1);   // the glass of the bar itself
-  if (hovS.k != null) { hovS.a = g.ang(hovS.k); hovS.to = hovS.a; hovS.v = 0; placeHov(); }
+  if (hovS.k != null) { hovS.lean = 0; hovS.a = g.ang(hovS.k); hovS.to = hovS.a; hovS.v = 0; placeHov(); }
   layoutBubble();
 }
 // is this point on the glass of the open bar?
@@ -390,36 +390,62 @@ function setCard(name, quiet) {
   if (!quiet) { layoutUI(); sendRects(); sendPanel(); }
 }
 /* hover: one pill of light glides along the arc to the service under the pointer (or the keyboard focus),
-   on a soft spring, stretching a little along the curve while it moves */
-const hov = bar.querySelector(".hov"), hovS = { k: null, a: 0, to: 0, v: 0, raf: 0, last: 0 };
+   on a soft spring, stretching a little along the curve while it moves. It leans a little toward the pointer
+   between two services, and when the pointer leaves the bar it keeps its momentum while it fades and shrinks
+   (never stops dead); coming back before it has faded, it glides on from where it is. */
+const hov = bar.querySelector(".hov"), hovS = { k: null, a: 0, to: 0, v: 0, raf: 0, last: 0, vis: 0, on: false, lean: 0 };
 function placeHov() {
-  const g = arcGeo(), p = g.P(hovS.a), st = Math.min(0.34, Math.abs(hovS.v) * 0.05), t = hovS.a + Math.PI / 2;
+  const g = arcGeo(), p = g.P(hovS.a), st = Math.min(0.3, Math.abs(hovS.v) * 0.045), t = hovS.a + Math.PI / 2, z = 0.84 + 0.16 * hovS.vis;
   const x = p.x - BTN / 2 - bar.offsetLeft, y = p.y - BTN / 2 - bar.offsetTop;
-  hov.style.transform = "translate(" + x.toFixed(2) + "px," + y.toFixed(2) + "px) rotate(" + t.toFixed(4) + "rad) scale(" + (1 + st).toFixed(3) + "," + (1 - st * 0.35).toFixed(3) + ") rotate(" + (-t).toFixed(4) + "rad)";
+  hov.style.opacity = hovS.vis.toFixed(3);
+  hov.style.transform = "translate(" + x.toFixed(2) + "px," + y.toFixed(2) + "px) rotate(" + t.toFixed(4) + "rad) scale(" + (z * (1 + st)).toFixed(3) + "," + (z * (1 - st * 0.35)).toFixed(3) + ") rotate(" + (-t).toFixed(4) + "rad)";
 }
+function hovKick() { if (!hovS.raf) { hovS.last = 0; hovS.raf = requestAnimationFrame(hovStep); } }
 function hovStep(now) {
   hovS.raf = 0;
   const dt = Math.min(0.033, hovS.last ? (now - hovS.last) / 1000 : 0.016); hovS.last = now;
-  const w = 15, x = hovS.a - hovS.to;                                       // a soft spring, barely past the target
-  hovS.v += (-w * w * x - 2 * w * 0.86 * hovS.v) * dt; hovS.a += hovS.v * dt;
+  const w = 13, x = hovS.a - hovS.to;                                       // a soft spring, barely past the target
+  hovS.v += (-w * w * x - 2 * w * 0.9 * hovS.v) * dt; hovS.a += hovS.v * dt;
+  const goal = hovS.on ? 1 : 0, rate = hovS.on ? 16 : 6.5;                 // quick to show, slow to let go
+  hovS.vis += (goal - hovS.vis) * (1 - Math.exp(-rate * dt));
+  if (Math.abs(goal - hovS.vis) < 0.015) hovS.vis = goal;
+  if (calm) { hovS.a = hovS.to; hovS.v = 0; hovS.vis = goal; }
   placeHov();
-  if (Math.abs(hovS.a - hovS.to) > 0.0008 || Math.abs(hovS.v) > 0.004) hovS.raf = requestAnimationFrame(hovStep);
-  else { hovS.a = hovS.to; hovS.v = 0; hovS.last = 0; placeHov(); }
+  if (Math.abs(hovS.a - hovS.to) > 0.0006 || Math.abs(hovS.v) > 0.003 || hovS.vis !== goal) hovS.raf = requestAnimationFrame(hovStep);
+  else { hovS.a = hovS.to; hovS.v = 0; hovS.last = 0; placeHov(); if (!hovS.on) { hov.classList.remove("on"); hovS.k = null; } }
+}
+function hovTarget() {
+  const g = arcGeo(), base = g.ang(hovS.k), n = btns.length;
+  const gap = n > 1 ? Math.abs(g.ang(Math.min(n - 1, hovS.k + 1)) - g.ang(Math.max(0, hovS.k - 1))) / (hovS.k > 0 && hovS.k < n - 1 ? 2 : 1) : 0;
+  return base + Math.max(-0.5, Math.min(0.5, hovS.lean)) * gap * 0.32;
 }
 function hovTo(b) {
-  if (!b || b.classList.contains("on")) { hov.classList.remove("on"); hovS.k = null; return; }
-  const k = btns.indexOf(b), to = arcGeo().ang(k);
-  if (!hov.classList.contains("on") || hovS.k == null) { hovS.a = to; hovS.v = 0; }   // arriving from outside: appears in place
-  hovS.k = k; hovS.to = to; hov.classList.add("on");
-  placeHov();
-  if (!hovS.raf) { hovS.last = 0; hovS.raf = requestAnimationFrame(hovStep); }
+  if (!b || b.classList.contains("on")) { if (hovS.on) { hovS.on = false; hovS.lean = 0; if (hovS.k != null) hovS.to = arcGeo().ang(hovS.k); hovKick(); } return; }
+  const k = btns.indexOf(b); if (k < 0) return;
+  const to = arcGeo().ang(k);
+  if (hovS.k == null || hovS.vis < 0.03) { hovS.a = to; hovS.v = 0; }   // arriving from nowhere: grows in place
+  if (hovS.k !== k) hovS.lean = 0;
+  hovS.k = k; hovS.on = true; hov.classList.add("on");
+  hovS.to = hovTarget();
+  hovKick();
 }
-bar.addEventListener("pointerover", (e) => { const b = e.target.closest("[data-act]"); if (b) hovTo(b); });
-bar.addEventListener("pointerleave", () => hovTo(null));
-bar.addEventListener("pointermove", (e) => {
-  const b = e.target.closest("[data-act]"); if (!b || !hov.classList.contains("on")) return;
-  const r = b.getBoundingClientRect(); hov.style.setProperty("--sx", Math.round(e.clientX - r.left) + "px"); hov.style.setProperty("--sy", Math.round(e.clientY - r.top) + "px");
-});
+/* the pointer is followed over the whole glass, not only over the buttons: between two services the pill stays lit
+   and leans toward the pointer, so a sweep along the bar is one smooth glide; it lets go only off the glass */
+function hovTrack(e) {
+  if (!open.bar || !btns.length) return;
+  const x = e.clientX, y = e.clientY, over = e.target && e.target.closest ? e.target.closest("#bar [data-act]") : null;
+  if (!over && !onBand(x, y)) { hovTo(null); return; }
+  const g = arcGeo(), pa = Math.atan2(y - g.cy, x - g.cx), off = (k) => Math.atan2(Math.sin(pa - g.ang(k)), Math.cos(pa - g.ang(k)));
+  let k = over ? btns.indexOf(over) : 0;
+  if (!over) for (let i = 1; i < btns.length; i++) if (Math.abs(off(i)) < Math.abs(off(k))) k = i;
+  const b = btns[k]; if (!b) return;
+  hovTo(b); if (!hovS.on || hovS.k !== k) return;
+  const gap = btns.length > 1 ? Math.abs(g.ang(1) - g.ang(0)) : 1;
+  hovS.lean = Math.max(-0.5, Math.min(0.5, off(k) / gap)); hovS.to = hovTarget(); hovKick();
+  const r = b.getBoundingClientRect(); hov.style.setProperty("--sx", Math.round(x - r.left) + "px"); hov.style.setProperty("--sy", Math.round(y - r.top) + "px");
+}
+document.addEventListener("pointermove", hovTrack);
+document.documentElement.addEventListener("pointerleave", () => hovTo(null));
 bar.addEventListener("focusin", (e) => { const b = e.target.closest("[data-act]"); if (b && b.matches(":focus-visible")) hovTo(b); });
 bar.addEventListener("focusout", () => { if (!bar.matches(":hover")) hovTo(null); });
 bar.addEventListener("click", (e) => {
@@ -1274,7 +1300,9 @@ window.__vulqenTest = {
   agentsCard: () => ({ rows: [...document.querySelectorAll("#ag-list li.cv")].map((li) => ({ title: li.querySelector("b").textContent, logo: !!li.querySelector(".cl svg"), eye: !!li.querySelector(".cv-eye") })), badge: $("#ag-n").hidden ? 0 : +$("#ag-n").textContent, empty: !!document.querySelector("#ag-list li.empty") }),
   bubbleLogo: () => ({ shown: !$("#bub-logo").hidden, svg: !!$("#bub-logo svg"), text: bub.querySelector(".txt").textContent }),
   say: (text, brand) => say(text, 4000, null, brand),
-  hover: (k) => { hovTo(btns[k]); return { k: hovS.k, a: hovS.a, to: hovS.to }; },
+  arcPoint: (f) => { const g = arcGeo(), p = g.P(g.a0 + (g.a1 - g.a0) * f); return [Math.round(p.x), Math.round(p.y)]; },
+  hovState: () => ({ k: hovS.k, a: +hovS.a.toFixed(4), to: +hovS.to.toFixed(4), vis: +hovS.vis.toFixed(3), on: hovS.on, op: hov.style.opacity }),
+  hover: (k) => { hovTo(btns[k]); return { k: hovS.k, a: hovS.a, to: hovS.to, vis: hovS.vis, on: hovS.on }; },
   barState: () => (anim ? anim.kind + ":" + (anim.phase || "") : open.bar ? "open" : "closed"),
   arcInfo() { const g = arcGeo(); return { R: Math.round(g.rad(g.beta)), top: Math.round(g.rad(-Math.PI / 2)), side: Math.round(g.rad(Math.PI)), bottom: Math.round(g.rad(Math.PI / 2)), w: g.w, a0: Math.round(g.a0 * 180 / Math.PI), a1: Math.round(g.a1 * 180 / Math.PI), beta: Math.round(g.beta * 180 / Math.PI), layout: root.className, G: { W: G.W, H: G.H, vm: G.vm, ms: G.ms } }; },
   check(i) { const cbs = list.querySelectorAll("input[type=checkbox]"); if (cbs[i]) cbs[i].click(); return { done: tasks.filter((t) => t.done).length, state: current() }; },
@@ -1314,7 +1342,7 @@ DARK_Q.addEventListener("change", applyTheme); setInterval(applyTheme, 30000);
 /* M5: the arc holds the buttons chosen in the app (3 to 5), in the app's order */
 let lastArc = null;
 function applyArc() {
-  const all = [...bar.querySelectorAll("[data-act]")], ids = (Array.isArray(SET.arc) && SET.arc.length >= 3 ? SET.arc : ["focus", "tasks", "agents"]).filter((id) => id !== "music" || MUS.linked);   // 0.8.5: Music shows once a playlist is linked
+  const all = [...bar.querySelectorAll("[data-act]")], ids = (Array.isArray(SET.arc) && SET.arc.length >= 3 ? SET.arc : ["focus", "tasks", "agents", "app"]).filter((id) => id !== "music" || MUS.linked);   // 0.8.5: Music shows once a playlist is linked
   all.forEach((b) => { b.hidden = !ids.includes(b.dataset.act); });
   ids.forEach((id) => { const b = all.find((x) => x.dataset.act === id); if (b) bar.append(b); });
   btns = ids.map((id) => all.find((x) => x.dataset.act === id)).filter(Boolean);

@@ -1523,12 +1523,12 @@ const ARC_ALL = [
   ["focus", "Focus", '<circle cx="10" cy="11.2" r="5.8"/><path d="M10 8.3v3.1l2 1.3M8.4 3.4h3.2M10 3.4v2"/>'],
   ["agents", "Agents", '<path d="M10 2.4v2.5"/><rect x="4.3" y="5" width="11.4" height="9.6" rx="3.1"/><path d="M2.7 8.6v3M17.3 8.6v3M8.2 12.3h3.6"/><circle cx="7.7" cy="9.4" r=".6"/><circle cx="12.3" cy="9.4" r=".6"/>'],
   ["music", "Music", '<path d="M8 14.6V5.4l7.2-1.7v9.1"/><circle cx="6.1" cy="14.6" r="1.9"/><circle cx="13.3" cy="12.8" r="1.9"/>'],
-  ["app", "App", '<path d="M3.5 6.5h13M3.5 13.5h13"/><circle cx="12.6" cy="6.5" r="1.9"/><circle cx="7.4" cy="13.5" r="1.9"/>'],
+  ["app", "App", '<rect x="2.8" y="3.8" width="14.4" height="12.4" rx="2.8"/><path d="M2.8 7.6h14.4"/><rect x="5.6" y="10" width="4.4" height="3.6" rx="1"/>'],
   ["brk", "Break", '<path d="M4.2 8.6h9.2v3a4.6 4.6 0 0 1-9.2 0z"/><path d="M13.4 9.6h1.1a1.9 1.9 0 0 1 0 3.8h-1.4M7.4 3.4c-.6.8.6 1.5 0 2.4M10.4 3.4c-.6.8.6 1.5 0 2.4"/>'],
   ["quick", "Add task", '<path d="M10 4.6v10.8M4.6 10h10.8"/>'],
   ["week", "Your week", '<rect x="3.2" y="3.6" width="13.6" height="12.8" rx="3"/><path d="M6.7 13v-2.4M10 13V7.4M13.3 13V9.4"/>']
 ];
-const arcNow = () => (Array.isArray(SET.arc) && SET.arc.length >= 3 ? SET.arc : ["focus", "tasks", "agents"]);
+const arcNow = () => (Array.isArray(SET.arc) && SET.arc.length >= 3 ? SET.arc : ["focus", "tasks", "agents", "app"]);
 (function buildArcPick() {
   const box = $("#arc-pick"); if (!box) return;
   for (const [id, name, svg] of ARC_ALL) {
