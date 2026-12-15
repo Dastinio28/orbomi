@@ -36,16 +36,16 @@ function ico(pngs, file) {
   const browser = await chromium.launch();
   const page = await browser.newPage({ deviceScaleFactor: 1 });
   // icon B "ruban de verre" (01/12/2026); the flat orbomi-icon.svg stays as the one-colour version
-  const icon = svg("orbomi-icon-glass.svg"), mask = svg("orbomi-icon-glass-maskable.svg");
+  const icon = svg("orbomi-icon-glass.svg"), mask = svg("orbomi-icon-glass-maskable.svg"), small = svg("orbomi-icon-small.svg");
   const tmp = path.join(B, "png");
   const sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
   const icoParts = [];
-  for (const s of sizes) icoParts.push({ size: s, file: await shot(page, icon, s, s, path.join(tmp, `icon-${s}.png`)) });
+  for (const s of sizes) icoParts.push({ size: s, file: await shot(page, s <= 48 ? small : icon, s, s, path.join(tmp, `icon-${s}.png`)) });   // small sizes: thicker lines
 
   // desktop app
   ico(icoParts, path.join(ROOT, "build", "icon.ico"));
   await shot(page, icon, 512, 512, path.join(ROOT, "build", "icon.png"));
-  await shot(page, icon, 32, 32, path.join(ROOT, "build", "tray.png"));
+  await shot(page, small, 32, 32, path.join(ROOT, "build", "tray.png"));
   await shot(page, icon, 128, 128, path.join(ROOT, "renderer", "logo.png"));
   // web app
   const W = path.join(ROOT, "web", "public");
@@ -63,7 +63,7 @@ function ico(pngs, file) {
     ico(icoParts.filter((p) => [16, 32, 48].includes(p.size)), path.join(SITE, "favicon.ico"));
   }
   // deliverables
-  const wm = svg("orbomi-wordmark.svg"), [vw, vh] = wm.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/).slice(1).map(Number);
+  const wm = svg("orbomi-wordmark.svg"), [vw, vh] = wm.match(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/).slice(1).map(Number);
   const H = 240, Wd = Math.round(H * vw / vh);
   await shot(page, wm, Wd, H, path.join(tmp, "orbomi-wordmark.png"));
   await shot(page, svg("orbomi-wordmark-light.svg"), Wd, H, path.join(tmp, "orbomi-wordmark-light.png"));
@@ -73,8 +73,6 @@ function ico(pngs, file) {
   await shot(page, wc, WC, HC, path.join(tmp, "orbomi-wordmark-c.png"));
   await shot(page, svg("orbomi-wordmark-c-light.svg"), WC, HC, path.join(tmp, "orbomi-wordmark-c-light.png"));
   await shot(page, icon, 1024, 1024, path.join(tmp, "orbomi-icon-1024.png"));
-  const ck = svg("check.svg"), [, , cw, ch] = ck.match(/viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/).slice(1).map(Number);
-  await shot(page, ck, 1600, Math.round(1600 * ch / cw), path.join(tmp, "check.png"));
   await browser.close();
   console.log("rendered ->", tmp);
 })().catch((e) => { console.error(e); process.exit(1); });
