@@ -3,15 +3,15 @@
 "use strict";
 const api = window.orbomi, T = window.THREE, { Orbomi, makeEnv } = window.OrbomiKit;
 const canvas = document.getElementById("sv");
-const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" }); r.debug.checkShaderErrors = false;
-r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); r.outputEncoding = T.sRGBEncoding; r.setClearColor(0, 0);
+const PF = window.OrbomiPerf, r = PF.renderer(T, canvas);
+r.setPixelRatio(PF.ratio()); r.outputEncoding = T.sRGBEncoding; r.setClearColor(0, 0);
 r.setSize(250, 250, false);
 const sc = new T.Scene(); sc.environment = makeEnv(r);
 const cam = new T.PerspectiveCamera(27, 1, 0.1, 50); cam.position.set(0, 0.1, 7.4); cam.lookAt(0, -0.1, 0);
 sc.add(new T.HemisphereLight(0xffffff, 0x7f88c4, 0.3));
 const k = new T.DirectionalLight(0xffffff, 0.55); k.position.set(-2.5, 3.5, 4); sc.add(k);
 const m = new T.DirectionalLight(0xffffff, 0.45); m.position.set(1.5, 2, -4); sc.add(m);
-const v = new Orbomi(); sc.add(v.world);
+const v = new Orbomi(); sc.add(v.world); sc.userData.orbomi = v;
 v.life = false;
 v.override = { eye: 0, ringSpd: 0, mote: 3, glow: 1, smile: 0, blush: 0 };
 v.snap();
@@ -47,7 +47,7 @@ function frame(now) {
   const p = Math.min(1, t / D), e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
   bar.style.transform = "scaleX(" + e.toFixed(4) + ")";
   if (t > D && !done) { done = true; card.classList.add("out"); setTimeout(() => api.splashDone(), 480); }
-  if (t < D + 1) requestAnimationFrame(frame);
+  if (t < D + 1) { const w = PF.cfg().move; if (w) setTimeout(() => requestAnimationFrame(frame), w - 12); else requestAnimationFrame(frame); }
 }
 requestAnimationFrame(frame);
 })();

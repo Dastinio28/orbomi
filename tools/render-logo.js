@@ -35,7 +35,7 @@ function ico(pngs, file) {
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ deviceScaleFactor: 1 });
-  // icon B "ruban de verre" (01/12/2026); the flat orbomi-icon.svg stays as the one-colour version
+  // the glass icon; from 16 to 48 px a flat one with a stronger ring
   const icon = svg("orbomi-icon-glass.svg"), mask = svg("orbomi-icon-glass-maskable.svg"), small = svg("orbomi-icon-small.svg");
   const tmp = path.join(B, "png");
   const sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
@@ -47,6 +47,8 @@ function ico(pngs, file) {
   await shot(page, icon, 512, 512, path.join(ROOT, "build", "icon.png"));
   await shot(page, small, 32, 32, path.join(ROOT, "build", "tray.png"));
   await shot(page, icon, 128, 128, path.join(ROOT, "renderer", "logo.png"));
+  // browser extension
+  for (const s of [16, 32, 48, 128]) await shot(page, s <= 48 ? small : icon, s, s, path.join(ROOT, "extension", "icons", `icon${s}.png`));
   // web app
   const W = path.join(ROOT, "web", "public");
   await shot(page, icon, 64, 64, path.join(W, "favicon.png"));

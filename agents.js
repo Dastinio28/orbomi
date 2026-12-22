@@ -610,7 +610,9 @@ function createAgents(opts) {
   const cxFile = () => path.join(dir, "codex.json");                     // { on, mark }: connected, and the last change already read
   let cx = { on: false, mark: 0 }, cxTimer = null, cxCols = null;
   function cxLoad() { try { const j = JSON.parse(fs.readFileSync(cxFile(), "utf8")); cx = { on: !!j.on, mark: Number(j.mark) || 0 }; } catch (_) {} }
-  function cxSave() { try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(cxFile(), JSON.stringify(cx)); } catch (_) {} }
+  let cxSaved = null;
+  function cxSave() { const j = JSON.stringify(cx); if (j === cxSaved) return; cxSaved = j;   // 0.9.2: written only when something changed, not every 3 s
+    try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(cxFile(), JSON.stringify(cx)); } catch (_) {} }
   function cxThreads(since) {
     const S = SQL(), f = codexDb(); if (!S || !f) return null;
     let db = null;
@@ -650,8 +652,13 @@ function createAgents(opts) {
     return null;
   }
   // new activity since the last look. quiet: threads that finished before now are listed, not announced (start-up, connect)
+  let cxSeen = "", cxSeenAt = 0;
+  const cxStamp = () => { const f = codexDb(); if (!f) return ""; return [f, f + "-wal"].map((x) => { try { const s = fs.statSync(x); return s.size + "@" + s.mtimeMs; } catch (_) { return "-"; } }).join("|"); };
   function cxPoll(quiet) {
     if (!cx.on) return [];
+    // 0.9.2: Codex's records are opened only when their files changed (and once a minute, to be safe)
+    const stamp = cxStamp(); if (!quiet && stamp === cxSeen && Date.now() - cxSeenAt < 60000 && ![...convs.values()].some((c) => c.src === "codex" && c.state !== "done")) return [];
+    cxSeen = stamp; cxSeenAt = Date.now();
     const rows = cxThreads(Math.max(cx.mark || 0, Date.now() - CONV_TTL));
     if (!rows) return [];
     const done = [];

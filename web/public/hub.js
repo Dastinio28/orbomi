@@ -22,18 +22,23 @@ async function copy(text, msg) {
 }
 
 /* ---------- Live Orbomi (sidebar) and her 1:1 double (Size and look) ---------- */
+const PF = window.OrbomiPerf;       // 0.9.2: how much is drawn, by PC (perf.js)
 function stage(canvas, px) {
-  const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
-  r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); r.outputEncoding = T.sRGBEncoding; r.setClearColor(0, 0);
-  r.debug.checkShaderErrors = false;   // no blocking shader log reads (0.8.1)
+  const r = PF.renderer(T, canvas);
+  r.setPixelRatio(PF.ratio()); r.outputEncoding = T.sRGBEncoding; r.setClearColor(0, 0);
   const sc = new T.Scene(); sc.environment = makeEnv(r);
   const cam = new T.PerspectiveCamera(27, 1, 0.1, 50); cam.position.set(0, 0.1, 7.4); cam.lookAt(0, -0.1, 0);
   sc.add(new T.HemisphereLight(0xffffff, 0x7f88c4, 0.3));
   const k = new T.DirectionalLight(0xffffff, 0.55); k.position.set(-2.5, 3.5, 4); sc.add(k);
   const m = new T.DirectionalLight(0xffffff, 0.45); m.position.set(1.5, 2, -4); sc.add(m);
-  const v = new Orbomi(); sc.add(v.world);
-  const st = { r, sc, cam, v, canvas, px: 0, visible: true,
-    setSize(p) { if (p === st.px) return; st.px = p; r.setSize(p, p, false); canvas.style.width = canvas.style.height = p + "px"; } };
+  const v = new Orbomi(); sc.add(v.world); sc.userData.orbomi = v;
+  const st = { r, sc, cam, v, canvas, px: 0, buf: 0, seen: false, visible: true,
+    // draft: only her place in the layout. The picture itself is resized once, and drawn at once: a resized canvas is empty until then
+    setSize(p, draft) {
+      if (p !== st.px) { st.px = p; canvas.style.width = canvas.style.height = p + "px"; }
+      if (draft || st.buf === p) return;
+      st.buf = p; r.setSize(p, p, false); if (st.seen) r.render(sc, cam);
+    } };
   st.setSize(px);
   return st;
 }
@@ -44,8 +49,9 @@ let lastT = performance.now(), clockT = 0, lastPointer = 0, hubVis = true, frame
 // 0.8.1: frames on demand. 60 fps while she moves, 30 at rest, 15 when the window is behind another, none when it is hidden.
 const moving = (v) => !!v.fid || Math.abs(v.jigV) > 0.25 || Math.abs(v.jig) > 0.004 || v.sur > 0.04;
 function frameGap(now) {
-  if (now - lastPointer < 1600 || stages.some((s) => s.visible && moving(s.v))) return 16;
-  return document.hasFocus() ? 33 : 66;
+  const C = PF.cfg();                       // slower PCs: fewer images, and pointing at things does not speed her up
+  if ((now - lastPointer < 1600 && !PF.level) || stages.some((s) => s.visible && moving(s.v))) return C.hubMove || 16;
+  return document.hasFocus() ? C.hubRest : C.hubBack;
 }
 function frame(now) {
   frameQ = 0;
@@ -53,7 +59,7 @@ function frame(now) {
   const dt = Math.min(0.08, (now - lastT) / 1000); lastT = now; clockT += dt;
   if (now - lastPointer > 4000) hero.v.lookT.set(Math.sin(clockT * 0.3) * 0.3, Math.sin(clockT * 0.23) * 0.12);
   heroTimer();
-  for (const s of stages) { if (!s.visible) continue; s.v.update(dt, clockT); s.r.render(s.sc, s.cam); }
+  for (const s of stages) { if (!s.visible) continue; s.v.update(dt, clockT); s.r.render(s.sc, s.cam); s.seen = true; }
   queueFrame();
 }
 function queueFrame(soon) {
@@ -64,6 +70,8 @@ function queueFrame(soon) {
 }
 function wakeFrames() { if (frameQ === -1) { clearTimeout(frameT); frameQ = 0; } lastT = Math.max(lastT, performance.now() - 50); queueFrame(true); }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) wakeFrames(); });
+PF.on.push(() => { stages.forEach((s) => { s.buf = 0; s.r.setPixelRatio(PF.ratio()); s.setSize(s.px); }); wakeFrames(); });
+if (api.onPerf) api.onPerf((p) => { PERF = p || PERF; PF.set(PERF.level); syncPerf(); });
 addEventListener("focus", wakeFrames);
 if (api.onVis) api.onVis((on) => { hubVis = !!on; if (on) wakeFrames(); });
 queueFrame(true);
@@ -71,7 +79,7 @@ function lookAt(st, e) {
   const r = st.canvas.getBoundingClientRect(); if (!r.width) return;
   st.v.lookT.set(clamp((e.clientX - (r.left + r.width / 2)) / 600, -1, 1), clamp(-(e.clientY - (r.top + r.height * 0.47)) / 420, -1, 1));
 }
-addEventListener("pointermove", (e) => { lastPointer = performance.now(); if (frameQ === -1) wakeFrames(); lookAt(hero, e); if (dio && dio.visible) lookAt(dio, e); });
+addEventListener("pointermove", (e) => { lastPointer = performance.now(); if (frameQ === -1 && !PF.level) wakeFrames(); lookAt(hero, e); if (dio && dio.visible) lookAt(dio, e); });
 addEventListener("pointerdown", () => { lastPointer = performance.now(); wakeFrames(); }, true);
 addEventListener("keydown", () => { if (frameQ === -1) wakeFrames(); }, true);
 $("#hubv").addEventListener("click", () => { hero.v.poke(); say(["That tickles.", "Hi!", "Still here.", "Need a focus?"][Math.floor(Math.random() * 4)]); });
@@ -198,7 +206,7 @@ function compileAll(st) {
   try { st.r.compile(st.sc, st.cam); } catch (_) {}
   for (const o of hid) o.visible = false;
 }
-if (!WEB) setTimeout(() => (window.requestIdleCallback || setTimeout)(() => { try { compileAll(hero); if (!dio) { ensureDio(); dio.visible = view === "orbomi"; } compileAll(dio); } catch (_) {} }, { timeout: 4000 }), 2500);
+if (!WEB) setTimeout(() => (window.requestIdleCallback || setTimeout)(() => { try { compileAll(hero); if (PF.level) return; if (!dio) { ensureDio(); dio.visible = view === "orbomi"; } compileAll(dio); } catch (_) {} }, { timeout: 4000 }), 2500);
 $$(".nav [data-grp]").forEach((b) => b.addEventListener("click", () => go(b.dataset.grp)));
 document.addEventListener("click", (e) => { const g = e.target.closest("[data-go]"); if (g) go(g.dataset.go); });
 
@@ -376,6 +384,17 @@ const LINES = {
   stepAside: ["I'll step aside when you work near me.", "I'll stay right here."],
   batterySaver: ["On battery, I'll save it.", "Full motion, even on battery."]
 };
+/* 0.9.2: Auto, Full or Light; Auto says what it chose and why */
+let PERF = { level: PF.level, why: "" };
+const PERF_SAY = { auto: "I'll fit your PC.", full: "Full detail, always.", light: "Light on my feet." };
+function syncPerf() {
+  const seg = $("#seg-perf"); if (!seg) return;
+  const m = SET.perf || "auto";
+  $$("[data-v]", seg).forEach((b) => b.setAttribute("aria-checked", String(b.dataset.v === m)));
+  $("#perf-note").textContent = m === "full" ? "Every detail, at any cost" : m === "light" ? "Fewer images a second, no blur, less memory"
+    : PERF.level === 2 ? "Light here: Windows draws without a graphics chip" : PERF.level === 1 ? (PERF.why === "chip" ? "Light here: the graphics chip is slow" : PERF.why === "memory" ? "Light here: this PC is short on memory" : "Light here: this PC has a small processor") : "Full here: this PC is fast enough";
+}
+if ($("#seg-perf")) $$("#seg-perf [data-v]").forEach((b) => b.addEventListener("click", () => { SET.perf = b.dataset.v; api.setSettings({ perf: SET.perf }); say(PERF_SAY[SET.perf]); syncPerf(); }));
 const isLocked = (k) => { const L = SET.locked || {}; return (k === "block" && L.block) || (k === "hideInShares" && L.hideInShares); };
 function setSetting(k, val) {
   if (isLocked(k)) { say("Your team keeps this on."); return; }
@@ -406,7 +425,7 @@ function syncControls() {
   $$(".feat").forEach((f) => { const k = f.dataset.k; f.classList.toggle("off", k === "autostart" ? !AUTOSTART : !SET[k]); });
   for (const [sel, k] of [["#seg-break", "breakMin"], ["#seg-grace", "graceMin"], ["#seg-break2", "breakMin"]]) $$(sel + " [data-v]").forEach((b) => b.setAttribute("aria-checked", String(+b.dataset.v === SET[k])));
   $$("#swatches .sw").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.tint === SET.tint)));
-  sync080(); sync085();
+  sync080(); sync085(); syncPerf();
   renderSize(SET.size, true);
   renderSites();
   if (!WEB) { renderQuiet(); renderMusic(); }
@@ -713,13 +732,13 @@ api.onAutostart((a) => { AUTOSTART = !!a; syncControls(); });
 function fitSide() {
   const side = $(".side");
   if (!side || getComputedStyle(side).display === "contents") return;   // phones: the menu is a top bar
-  side.classList.remove("t1", "t2", "t3"); hero.setSize(190);
+  side.classList.remove("t1", "t2", "t3"); hero.setSize(190, true);
   const over = () => side.scrollHeight - side.clientHeight;
-  const shrink = (min) => { const o = over(); if (o > 0) hero.setSize(Math.max(min, hero.px - o)); };
+  const shrink = (min) => { const o = over(); if (o > 0) hero.setSize(Math.max(min, hero.px - o), true); };
   if (over() > 0) { side.classList.add("t1"); shrink(120); }
   if (over() > 0) { side.classList.add("t2"); shrink(84); }
   if (over() > 0) side.classList.add("t3");
-  moveInd();
+  hero.setSize(hero.px); moveInd();
 }
 let fitT = 0;
 const fitSoon = () => { clearTimeout(fitT); fitT = setTimeout(fitSide, 60); };
@@ -728,6 +747,7 @@ if (window.ResizeObserver) new ResizeObserver(fitSoon).observe($(".side-foot"));
 
 /* ---------- Start ---------- */
 api.hubLoad().then((d) => {
+  if (d.perf) { PERF = d.perf; PF.set(PERF.level); }
   SET = d.settings || {}; TASKS = d.tasks || []; STATS = d.stats || STATS; FST = d.focus || FST; AWAKE = d.awake !== false; AUTOSTART = !!d.autostart;
   applyTheme(); DAY = d.day || null; SLOT = d.slot || null;
   FOCUS_MIN = d.focusMin || 25;

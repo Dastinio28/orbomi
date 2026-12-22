@@ -37,7 +37,8 @@ static class OrbomiWatch {
   static readonly object outLock = new object();
   static readonly string TEST_PROC = (Environment.GetEnvironmentVariable("ORBOMI_WATCH_TEST") ?? "").ToLowerInvariant().Trim() == "" ? null : Environment.GetEnvironmentVariable("ORBOMI_WATCH_TEST").ToLowerInvariant().Trim();
 
-  class Win { public string app, title = ""; public bool busy, codex, sent; }
+  class Win { public string app, title = ""; public bool busy, codex, sent; public int calm; }
+  static volatile int pace = 1500;          // ms between two looks; Orbomi can change it while this runs ("every <ms>" on stdin)
   static readonly Dictionary<long, Win> wins = new Dictionary<long, Win>();
   static readonly Dictionary<uint, string> procs = new Dictionary<uint, string>();
 
@@ -88,21 +89,29 @@ static class OrbomiWatch {
   static readonly Condition DOC = new PropertyCondition(AutomationElement.AutomationIdProperty, "RootWebArea");
   static readonly Condition BTN = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button);
 
+  // 0.9.2: all the names come back in one answer (before: one question to the app per button), and nothing of its page is held afterwards
+  static readonly CacheRequest DOC_REQ = Names(AutomationElementMode.Full), BTN_REQ = Names(AutomationElementMode.None);
+  static CacheRequest Names(AutomationElementMode mode) { var r = new CacheRequest(); r.Add(AutomationElement.NameProperty); r.AutomationElementMode = mode; return r; }
+  static bool Shown(AutomationElement area, string name) {                // a "Stop" button that is really on screen
+    try {
+      foreach (AutomationElement b in area.FindAll(TreeScope.Descendants, new AndCondition(BTN, new PropertyCondition(AutomationElement.NameProperty, name)))) {
+        try { if (!b.Current.IsOffscreen) return true; } catch { return true; }
+      }
+      return false;
+    } catch { return true; }
+  }
   static void Look(IntPtr h, string app, Win w) {
-    AutomationElement root = AutomationElement.FromHandle(h);
-    AutomationElement doc = root.FindFirst(TreeScope.Descendants, DOC);
-    string title = doc != null ? (doc.Current.Name ?? "") : "";
+    AutomationElement root = AutomationElement.FromHandle(h), doc;
+    using (DOC_REQ.Activate()) doc = root.FindFirst(TreeScope.Descendants, DOC);
+    string title = doc != null ? (doc.Cached.Name ?? "") : "";
     bool busy = false, codex = false;
-    AutomationElementCollection bs = (doc ?? root).FindAll(TreeScope.Descendants, BTN);
+    AutomationElementCollection bs;
+    using (BTN_REQ.Activate()) bs = (doc ?? root).FindAll(TreeScope.Descendants, BTN);
     foreach (AutomationElement b in bs) {
-      string n;
-      try { n = b.Current.Name ?? ""; } catch { continue; }
+      string n = b.Cached.Name ?? "";
       if (n.Length == 0 || n.Length > 80) continue;
       if (CODEX_MODE.IsMatch(n)) codex = true;
-      else if (!busy && STOP.IsMatch(n) && !NOT_STOP.IsMatch(n)) {
-        try { if (b.Current.IsOffscreen) continue; } catch { }
-        busy = true;
-      }
+      else if (!busy && STOP.IsMatch(n) && !NOT_STOP.IsMatch(n)) busy = Shown(doc ?? root, n);
     }
     w.title = title; w.busy = busy; w.codex = codex;
   }
@@ -126,14 +135,17 @@ static class OrbomiWatch {
     return false;
   }
   class Mail { public string id = "", label = "", from = "", addr = "", subject = ""; public bool unread; public int stage; public AutomationElement el; }
+  static readonly CacheRequest ROW_REQ = Rows();
+  static CacheRequest Rows() { var r = Names(AutomationElementMode.Full); r.Add(AutomationElement.ControlTypeProperty); r.Add(AutomationElement.HelpTextProperty); r.Add(AutomationElement.AutomationIdProperty); return r; }
   static string ReadOutlook(IntPtr h) {
     AutomationElement root = AutomationElement.FromHandle(h);
-    AutomationElementCollection all = root.FindAll(TreeScope.Descendants, Condition.TrueCondition);
+    AutomationElementCollection all;
+    using (ROW_REQ.Activate()) all = root.FindAll(TreeScope.Descendants, Condition.TrueCondition);
     var accs = new StringBuilder(); string acc = null, sel = null; bool wantInbox = false, inbox = false, tree = false;
     var mails = new List<Mail>(); Mail cur = null; AutomationElement doc = null;
     foreach (AutomationElement e in all) {
       ControlType ct; string name, help, aid;
-      try { var c = e.Current; ct = c.ControlType; name = (c.Name ?? "").Trim(); help = (c.HelpText ?? "").Trim(); aid = c.AutomationId ?? ""; } catch { continue; }
+      try { var c = e.Cached; ct = c.ControlType; name = (c.Name ?? "").Trim(); help = (c.HelpText ?? "").Trim(); aid = c.AutomationId ?? ""; } catch { continue; }
       if (doc == null && aid == "RootWebArea") doc = e;
       if (ct == ControlType.TreeItem) {
         tree = true;
@@ -191,12 +203,15 @@ static class OrbomiWatch {
     }
     return line;
   }
-  static void OutlookLoop(int every) {
+  static void OutlookLoop() {
     while (true) {
       foreach (IntPtr h in OutlookWindows()) { try { Emit(ReadOutlook(h)); } catch { } }
-      Thread.Sleep(every);
+      Tidy(); Thread.Sleep(pace);
     }
   }
+
+  // the pages' elements are small here but large in Windows: let them go now rather than when .NET feels like it
+  static void Tidy() { GC.Collect(); GC.WaitForPendingFinalizers(); }
 
   static void Focus(long hv) {
     IntPtr h = new IntPtr(hv);
@@ -209,8 +224,8 @@ static class OrbomiWatch {
 
   [STAThread]
   static void Main(string[] args) {
-    int every = 1500;
-    if (args.Length > 0 && args[0] != "outlook") int.TryParse(args[0], out every);
+    int every;
+    if (args.Length > 0 && args[0] != "outlook" && int.TryParse(args[0], out every)) pace = Math.Max(300, every);
     output = new System.IO.StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
     var input = new System.IO.StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
     var reader = new Thread(() => {
@@ -218,13 +233,14 @@ static class OrbomiWatch {
       try {
         while ((line = input.ReadLine()) != null) {
           if (line.StartsWith("focus ")) { long hv; if (long.TryParse(line.Substring(6).Trim(), out hv)) Focus(hv); }
+          else if (line.StartsWith("every ")) { int ms; if (int.TryParse(line.Substring(6).Trim(), out ms)) pace = Math.Max(300, Math.Min(120000, ms)); }
         }
       } catch { }
       Environment.Exit(0);
     });
     reader.IsBackground = true; reader.Start();
     Emit("{\"ready\":true}");
-    if (args.Length > 0 && args[0] == "outlook") { int ms = 15000; if (args.Length > 1) int.TryParse(args[1], out ms); OutlookLoop(Math.Max(3000, ms)); return; }
+    if (args.Length > 0 && args[0] == "outlook") { int ms = 15000; if (args.Length > 1) int.TryParse(args[1], out ms); pace = Math.Max(3000, ms); OutlookLoop(); return; }
     int round = 0;
     while (true) {
       if (++round % 40 == 0) procs.Clear();
@@ -233,8 +249,11 @@ static class OrbomiWatch {
       foreach (var t in Targets()) {
         long hv = t.Key.ToInt64(); seen.Add(hv);
         Win w; if (!wins.TryGetValue(hv, out w)) { w = new Win { app = t.Value }; wins[hv] = w; }
+        // a window left in the background with nothing going on is looked at one time in four
+        if (w.sent && !w.busy && fg != hv && w.calm > 20 && round % 4 != 0) continue;
         string oldTitle = w.title; bool oldBusy = w.busy, oldCodex = w.codex;
         try { Look(t.Key, t.Value, w); } catch { continue; }
+        w.calm = w.busy || w.title != oldTitle || fg == hv ? 0 : w.calm + 1;
         if (!w.sent || w.title != oldTitle || w.busy != oldBusy || w.codex != oldCodex) {
           w.sent = true;
           uint pid; GetWindowThreadProcessId(t.Key, out pid);
@@ -246,7 +265,8 @@ static class OrbomiWatch {
         wins.Remove(hv);
         Emit("{\"gone\":" + hv + "}");
       }
-      Thread.Sleep(every);
+      if (round % 10 == 0) Tidy();
+      Thread.Sleep(seen.Count == 0 ? Math.Max(pace, 3000) : pace);      // no assistant open: only "is there one now?"
     }
   }
 }

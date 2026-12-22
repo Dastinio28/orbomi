@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld("orbomi", {
   onPause: (cb) => on("pause", cb),
   tourDone: (setup) => send("tour:done", !!setup),
   mark: (n) => send("mark", n),
+  perfMeasured: (m) => send("perf:measured", m),
+  onPerf: (cb) => on("perf", cb),
   onCursor: (cb) => on("cursor", cb),
   onMotion: (cb) => on("motion", cb),
   onForeground: (cb) => on("foreground", cb),

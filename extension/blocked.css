@@ -42,7 +42,7 @@ body {
   color: var(--ink);
 }
 .brand img { border-radius: 8px; display: block; }
-.brand .wordmark { height: 14px; width: auto; display: block; }
+.brand .wordmark { height: 13px; width: auto; display: block; }
 
 .card {
   width: min(460px, 100%);

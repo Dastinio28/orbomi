@@ -8,7 +8,7 @@
   :root { --ink: #262B4A; --ink2: #5A6083; --lav: #B9C4EE; --peri: #8E9AD8; --core: #F3F5FF; --mist: #E3E7F8; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: transparent; font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--ink); overflow: hidden; user-select: none; }
-  .veil { position: fixed; inset: 0; background: rgba(28, 31, 58, .62); backdrop-filter: blur(2px); opacity: 0; transition: opacity .35s ease; display: grid; place-items: center; }
+  .veil { position: fixed; inset: 0; background: rgba(28, 31, 58, .62); opacity: 0; transition: opacity .35s ease; display: grid; place-items: center; }
   .on .veil { opacity: 1; }
   .card { width: min(440px, calc(100vw - 48px)); background: linear-gradient(180deg, #FBFCFF, var(--core)); border-radius: 26px; padding: 30px 30px 26px; box-shadow: 0 30px 80px rgba(10, 12, 40, .45), inset 0 0 0 1px rgba(255,255,255,.8); text-align: center; transform: translateY(14px) scale(.97); opacity: 0; transition: transform .45s cubic-bezier(.2,.9,.25,1.1), opacity .3s ease; }
   .on .card { transform: none; opacity: 1; }

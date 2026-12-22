@@ -2,15 +2,16 @@
    They fly toward you, hit the glass, stay stuck there while you are distracted, then fall away. */
 (function () {
 "use strict";
-const api = window.orbomi, T = window.THREE, { makeEnv, makeProp } = window.OrbomiKit;
+const api = window.orbomi, T = window.THREE, { makeEnv, makeProp, setLite } = window.OrbomiKit;
+if (!window.OrbomiPerf.level) setLite(false);          // seen large: the full material, unless this PC is slow
 const canvas = document.getElementById("fx");
-const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" }); r.debug.checkShaderErrors = false;
-r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const PF = window.OrbomiPerf, r = PF.renderer(T, canvas);
+r.setPixelRatio(PF.level ? 1 : PF.ratio());
 r.outputEncoding = T.sRGBEncoding;
 r.setClearColor(0x000000, 0);
 const scene = new T.Scene();
 scene.environment = makeEnv(r);
-scene.add(new T.HemisphereLight(0xffffff, 0x8a92c8, 0.45));
+scene.add(new T.HemisphereLight(0xffffff, 0x8a92c8, PF.level ? 0.95 : 0.45));
 const key = new T.DirectionalLight(0xffffff, 0.85); key.position.set(-0.6, 0.9, 1); scene.add(key);
 const fill = new T.DirectionalLight(0xdfe6ff, 0.3); fill.position.set(0.8, -0.2, 0.6); scene.add(fill);
 let W = window.innerWidth, H = window.innerHeight;
@@ -22,17 +23,17 @@ resize(); window.addEventListener("resize", resize);
 const shTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"); const g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, "rgba(10,12,30,.55)"); g.addColorStop(1, "rgba(10,12,30,0)"); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); })();
 
 const KINDS = ["ball", "sticky", "note", "ball", "pencil", "sticky", "timer", "ball", "sticky"];
-const MAX_STUCK = 14;
-let items = [], running = false, last = 0, layer = 0;
+const MAX_STUCK = PF.level ? 7 : 14;
+let items = [], running = false, last = 0, layer = 0, loopT = 0;
 
 api.onThrow((d) => {
   if (Math.abs(d.w - W) > 2 || Math.abs(d.h - H) > 2) resize();
   spawn(d.x, H - d.y);                                    // first one right away, so the loop never starts empty
-  for (let i = 1; i < d.n; i++) setTimeout(() => { spawn(d.x, H - d.y); start(); }, i * 170);
+  for (let i = 1; i < (PF.level ? Math.ceil(d.n / 2) : d.n); i++) setTimeout(() => { spawn(d.x, H - d.y); start(); }, i * 170);
   start();
 });
 api.onClear(() => { items.forEach((p) => drop(p)); start(); });
-function start() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(loop); } }
+function start() { if (loopT) { clearTimeout(loopT); loopT = 0; last = performance.now(); requestAnimationFrame(loop); return; } if (!running) { running = true; last = performance.now(); requestAnimationFrame(loop); } }
 
 function drop(p) {
   if (p.mode === "fall") return;
@@ -102,7 +103,9 @@ function loop(now) {
     return true;
   });
   r.render(scene, cam);
-  if (items.length) requestAnimationFrame(loop);
+  // stuck on the glass, they only sway: a few images a second, and none at all on slow PCs once they have settled (0.9.2)
+  const still = items.every((q) => q.mode === "stuck" && q.life > 1), gap = still ? [33, 1000, 1000][PF.level] : PF.cfg().move;
+  if (items.length) { if (gap) loopT = setTimeout(() => { loopT = 0; requestAnimationFrame(loop); }, gap - 6); else requestAnimationFrame(loop); }
   else { running = false; r.clear(); api.fxIdle(); }
 }
 })();

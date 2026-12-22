@@ -1,7 +1,7 @@
 {
   "name": "orbomi",
   "productName": "Orbomi",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Orbomi, your focus companion on the desktop",
   "main": "main.js",
   "author": "Orbomi",
@@ -31,6 +31,7 @@
       "team.js",
       "media.js",
       "quiet.js",
+      "perf.js",
       "agents.js",
       "desktop.js",
       "mail.js",
