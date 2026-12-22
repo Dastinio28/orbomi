@@ -32,6 +32,8 @@ A Windows desktop focus companion built with Electron: an animated 3D mascot (th
 | `renderer/orbomi.js` | The 3D mascot (model, rings, orbiting planets) |
 | `renderer/app.js` | Mascot window logic (radial menu, bubbles, focus timer) |
 | `renderer/arc.js` | Radial menu geometry |
+| `perf.js`, `renderer/perf.js` | Performance levels: 0 full, 1 light, 2 lighter (hardware rule + measured image cost, setting `perf`) |
+| `renderer/glass.js` | The mascot's glass, pre-rendered (made by `tools/bake-glass.js`, never by hand) |
 | `renderer/hub.*` | The hub window (tasks, agents board, inbox, settings) |
 | `renderer/brands.js`, `renderer/brand/` | Official brand logos (always real logos, never generic icons) |
 | `extension/` | Chrome/Edge MV3 extension (ChatGPT, Outlook web, site blocking) |
