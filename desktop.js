@@ -73,12 +73,14 @@ function createDesktop(opts) {
     if (child) { try { child.stdin.end(); } catch (_) {} const c = child; setTimeout(() => { try { c.kill(); } catch (_) {} }, 1500); }
     child = null; wins.clear();
   }
+  // 0.9.2: how often it looks (ms), changed while it runs
+  function pace(ms) { opts.every = ms; if (child) try { child.stdin.write("every " + ms + "\n"); } catch (_) {} }
   function focus(hwnd) {
     const h = String(hwnd || "");
     if (!child || !/^\d{1,20}$/.test(h) || !wins.has(h)) return false;
     try { child.stdin.write("focus " + h + "\n"); return true; } catch (_) { return false; }
   }
-  return { start, stop, focus, running: () => !!child, windows: () => [...wins.values()].map((w) => ({ app: w.app, title: w.title, busy: w.busy })), _line: onLine };
+  return { start, stop, focus, pace, running: () => !!child, windows: () => [...wins.values()].map((w) => ({ app: w.app, title: w.title, busy: w.busy })), _line: onLine };
 }
 
 module.exports = { createDesktop };

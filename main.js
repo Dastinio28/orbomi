@@ -13,6 +13,7 @@ const Quiet = require("./quiet.js"), Media = require("./media.js"), Team = requi
 const { createAgents } = require("./agents.js");
 const { createDesktop } = require("./desktop.js");
 const { createMail } = require("./mail.js");
+const Perf = require("./perf.js");
 let Integr = null; try { Integr = require("./integrations.js"); } catch (_) { Integr = null; }
 
 const VERSION = require("./package.json").version;
@@ -39,7 +40,9 @@ const DEFAULTS = {
   /* 0.8: theme (time of day: light 7:00-21:00, dark after), focus sessions in a row, evening wrap-up, her arc */
   theme: "time", chain: 1, wrapAt: "18:30", arc: ["focus", "tasks", "agents", "app"],
   /* 0.8.5: she steps aside when the cursor works near her; battery saver (off unless turned on); bubble kinds she stopped showing */
-  stepAside: true, batterySaver: false, hush: []
+  stepAside: true, batterySaver: false, hush: [],
+  /* 0.9.2: auto = as much detail as this PC can draw without effort (perf.js); full and light force it */
+  perf: "auto"
 };
 const OLD_ARC = ["tasks", "focus", "agents", "music", "app"], OLD_KEYS = { focus: "Control+Alt+F", task: "Control+Alt+T", brk: "Control+Alt+B", sleep: "Control+Alt+V" };
 const HUSH_KINDS = ["mail", "event", "done", "focusEnd", "slot", "away", "nudge"];
@@ -143,6 +146,7 @@ function sanitize(k, v) {
   if (k === "quietCustom") return Array.isArray(v) ? [...new Set(v.map((x) => String(x).slice(0, 200)).filter(Boolean))].slice(0, 40) : d;
   if (k === "music") { const o = v && typeof v === "object" ? v : {}, d = Media.detect(o.url); return { url: d ? d.url : "" }; }
   if (k === "theme") return THEMES.includes(v) ? v : d;
+  if (k === "perf") return Perf.MODES.includes(v) ? v : d;
   if (k === "remindMin") return [0, 5, 10, 15, 30].includes(Number(v)) ? Number(v) : d;
   if (k === "chain") return clamp(Math.round(Number(v) || 1), 1, 4);
   if (k === "wrapAt") return v === "" ? "" : /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v)) ? String(v) : d;
@@ -240,6 +244,7 @@ function place() {
   if (!win || sleeping) return;
   if (!Number.isFinite(M.x) || !Number.isFinite(M.y)) M = defaultM();
   const o = offset(layout), { W, H } = dims();
+  cursorDirty = true;
   try { win.setBounds({ x: px(M.x - o.x), y: px(M.y - o.y), width: W, height: H }); } catch (e) { updLog("place " + e.message); }
 }
 function sendLayout() { if (win) win.webContents.send("layout", layout); }
@@ -251,6 +256,30 @@ function setSize(px) {
   refit(); place(); sendGeom();
   store.M = M; saveStore();
 }
+
+/* ---------- How much is drawn on this PC (0.9.2, perf.js) ---------- */
+const HW = Perf.hardware();
+let perfLevel = null;
+function perfNow() { if (perfLevel === null) perfLevel = Perf.level(settings().perf, store.perf, HW); return perfLevel; }
+const perfWhy = () => (Perf.fromMeasure(store.perf) ? "chip" : HW.cores > 4 && Perf.lowMemory(HW) ? "memory" : Perf.fromHardware(HW) ? "cpu" : "");
+const perfView = () => ({ level: perfNow(), why: perfWhy() });
+const pageQuery = () => ({ query: Object.assign({ perf: String(perfNow()) }, process.env.ORBOMI_NO3D ? { no3d: "1" } : {}) });
+function perfApply() {
+  const was = perfNow(); perfLevel = null; const now = perfNow();
+  broadcast("perf", perfView());
+  if (was === now) return;
+  if (fx && !fx.isDestroyed() && !fx.isVisible()) { fx.destroy(); fx = null; }     // made again at the right level when needed
+  if (deskSrv) deskSrv.pace(watchPace());
+}
+// the two Windows readers (chat apps, Outlook) look less often on slow PCs
+const watchPace = () => (perfNow() ? 3000 : 1500);
+ipcMain.on("perf:measured", (e, m) => {
+  if (!win || win.isDestroyed() || e.sender !== win.webContents || !m || typeof m !== "object") return;
+  const soft = !!m.soft, ms = Math.min(5000, Math.max(0, Number(m.ms) || 0)), gl = String(m.gl || "").slice(0, 160), old = store.perf;
+  // a lighter level sticks until the PC does clearly better (or its graphics change), so it never swings back and forth
+  const keep = old && old.gl === gl && !soft && Perf.fromMeasure({ ms }) < Perf.fromMeasure(old) && ms > (Perf.fromMeasure(old) === 2 ? 13 : 5.5);
+  store.perf = { ms: keep ? old.ms : ms, gl, soft }; saveStore(); perfApply();
+});
 
 /* ---------- Mascot window ---------- */
 const PRELOAD = () => path.join(__dirname, "preload.js");
@@ -281,7 +310,7 @@ function createWindow(hidden) {
   win.setIgnoreMouseEvents(true, { forward: true });
   win.setMenu(null);
   mark("window"); win.webContents.once("did-finish-load", () => mark("loaded"));
-  win.loadFile(path.join(__dirname, "renderer", "index.html"));
+  win.loadFile(path.join(__dirname, "renderer", "index.html"), pageQuery());
   mascotWanted = !hidden;
   win.once("ready-to-show", () => { mark("ready-to-show"); mascotReady = true; if (mascotWanted) showMascot(); });
   win.webContents.on("did-finish-load", () => { sendLayout(); sendGeom(); });
@@ -324,12 +353,14 @@ function openHub(view, opts = {}) {
   });
   track(hub, "hub");
   hub.setMenu(null);
-  hub.loadFile(path.join(__dirname, "renderer", "hub.html"));
+  hub.loadFile(path.join(__dirname, "renderer", "hub.html"), pageQuery());
   hub.once("ready-to-show", () => { hubReady = true; if (hubWanted) { hub.show(); hub.focus(); } applyOverlay(); });
   // 0.8.1: closing hides it (instant reopen); it is really closed only when Orbomi quits
   hub.once("ready-to-show", () => { if (!hubWanted) try { hub.webContents.send("vis", false); } catch (_) {} });
   hub.on("close", (e) => { if (quitting || SELFTEST) return; e.preventDefault(); if (hub.isFullScreen()) hub.setFullScreen(false); hub.hide(); });
   for (const [ev, on] of [["show", true], ["hide", false], ["minimize", false], ["restore", true]]) hub.on(ev, () => { try { hub.webContents.send("vis", on); } catch (_) {} });
+  // 0.9.2: on a PC short on memory, the closed app gives its memory back after a few minutes (it opens again from scratch)
+  { const h = hub; let t = null; h.on("hide", () => { clearTimeout(t); if (Perf.lowMemory(HW)) t = setTimeout(() => { if (hub === h && !h.isDestroyed() && !h.isVisible()) quittingHub(); }, +process.env.ORBOMI_HUBFREE || 180000); }); h.on("show", () => clearTimeout(t)); h.on("closed", () => clearTimeout(t)); }
   hub.on("maximize", () => hub.webContents.send("maximized", true));
   hub.on("unmaximize", () => hub.webContents.send("maximized", false));
   { const h = hub; hub.on("closed", () => { if (hub === h) { hub = null; hubReady = false; } }); }
@@ -339,7 +370,8 @@ let quitting = false;
 app.on("before-quit", () => { quitting = true; });
 function quittingHub() { const h = hub; hub = null; hubReady = false; try { h.removeAllListeners("close"); h.destroy(); } catch (_) {} }
 // the hub is built hidden a little after start, so the first open is instant too
-function prepareHub() { if (SELFTEST || hub || !store.onboarded) return; if (powerSaver) { hubPrepWait = true; return; } openHub(undefined, { hidden: true }); }
+function prepareHub() { if (SELFTEST || hub || !store.onboarded || Perf.lowMemory(HW)) return;   // 0.9.2: not on PCs short on memory
+  if (powerSaver) { hubPrepWait = true; return; } openHub(undefined, { hidden: true }); }
 /* 0.8.5: battery saver, off unless turned on in the app: on battery she draws fewer frames at rest, her agents' planets
    stop orbiting while none works, and the app window is only prepared in advance once the PC is plugged in again */
 let powerSaver = null, hubPrepWait = false;
@@ -363,7 +395,7 @@ function showSplash() {
     });
     track(splash, "splash");
     splash.setMenu(null);
-    splash.loadFile(path.join(__dirname, "renderer", "splash.html"));
+    splash.loadFile(path.join(__dirname, "renderer", "splash.html"), pageQuery());
     splash.once("ready-to-show", () => splash.show());
     let done = false;
     const finish = () => {
@@ -389,7 +421,7 @@ function ensureFx() {
     fx.setAlwaysOnTop(true, "screen-saver");
     applyProtection();
     fx.setMenu(null);
-    fx.loadFile(path.join(__dirname, "renderer", "fx.html"));
+    fx.loadFile(path.join(__dirname, "renderer", "fx.html"), pageQuery());
   } else fx.setBounds(disp.bounds);
   return disp;
 }
@@ -405,7 +437,7 @@ function throwObjects(n) {
 }
 
 /* ---------- Cursor: clickable zones + Orbomi follows the mouse with her eyes ---------- */
-let rects = [], ignoring = true, testCursor = null, testButton = null;
+let rects = [], ignoring = true, testCursor = null, testButton = null, cursorDirty = true;   // cursorDirty: what lies under the cursor may have changed
 /* 0.8.5: she steps aside while the cursor works near her. After a short while in the ring around her (not on her),
    she fades to 30 %. Clicks there already pass through to the window behind. On her body, clicks pass through only
    while the cursor crosses her fast, or carries something pressed elsewhere (a selection, a window, a file).
@@ -417,10 +449,13 @@ function asideAllowed() { return settings().stepAside !== false && !ui.open && !
 const cursor = () => testCursor || screen.getCursorScreenPoint();
 function setIgnore(v) { if (v !== ignoring && win) { ignoring = v; win.setIgnoreMouseEvents(v, { forward: true }); } }
 function startCursor() {
-  let lx = -1, ly = -1;
+  let lx = -1, ly = -1, rest = 0;
   cursorTimer = setInterval(() => {
-    if (!win || win.isDestroyed() || sleeping) return;
+    if (!win || win.isDestroyed() || sleeping || paused) return;
+    // 0.9.2: nothing to work out while the cursor stays put: after a second of that, one look in three, then only "has it moved?"
+    if (rest > 20 && !phys && ++rest % 3) return;
     const p = cursor();
+    if (p.x === lx && p.y === ly && !phys && !cursorDirty && !ASIDE.on && !ASIDE.since && !testButton) { if (rest <= 20) rest++; if (rest > 20) return; } else { rest = 0; cursorDirty = false; }
     if (phys && phys.mode === "drag") { setIgnore(false); setAside(false); }
     else {
       const b = win.getBounds(), x = p.x - b.x, y = p.y - b.y, o = offset(layout);
@@ -532,10 +567,14 @@ function startWatcher() {
     const key = f.proc + "|" + f.title;
     if (key !== lastFg) { lastFg = key; win.webContents.send("foreground", { proc: f.proc, title: f.title }); }
     distTick(f);
+    pcAway(idleSec() >= 120);
     fullCount = fillsScreen(f) ? Math.min(3, fullCount + 1) : 0;
     setStepAway(fullCount >= 2);
   }, 1000);
 }
+// 0.9.2: nobody has touched the PC for two minutes: she breathes at a few images a second until someone is back
+let awayPc = false;
+function pcAway(on) { if (on === awayPc || !win || win.isDestroyed()) return; awayPc = on; win.webContents.send("command", { type: "away-pc", on }); }
 /* 0.8.6: time spent on distracting sites and apps, per day and per site (seconds), for the week's look back.
    Only while someone is at the PC; music never counts. Titles stay on this PC. */
 const MUSIC_T = /\b(youtube music|spotify|deezer|soundcloud|apple music|tidal|amazon music)\b/i, MUSIC_P = /^(spotify|deezer|tidal|applemusic|amazonmusic|itunes|soundcloud)$/i;
@@ -855,7 +894,7 @@ ipcMain.on("panel", (_e, p) => {
   }
 });
 ipcMain.on("fx:clear", () => { if (fx && !fx.isDestroyed()) fx.webContents.send("clear"); });
-ipcMain.on("rects", (_e, r) => { rects = Array.isArray(r) ? r : []; });
+ipcMain.on("rects", (_e, r) => { rects = Array.isArray(r) ? r : []; cursorDirty = true; });
 ipcMain.on("drag:start", startDrag);
 ipcMain.on("drag:end", endDrag);
 ipcMain.on("menu", () => { if (win) Menu.buildFromTemplate(menuTemplate()).popup({ window: win }); });
@@ -903,7 +942,7 @@ ipcMain.handle("hub:load", () => ({
   mode: store.mode || null, team: teamInfo(), join: pendingJoin, agents: agentsStatus(), keys: { keys: settings().keys, errors: keyErrors },
   convs: agentSrv ? agentSrv.convList() : [], convOpen: takeConvOpen(),
   quietCatalog: Quiet.CATALOG.map((c) => ({ id: c.id, name: c.name })), music: Media.UI, musicState: musicView(),
-  integrations: integrationsView(), mail: mailSrv ? mailSrv.view() : null, review: reviewView(), itManaged: IT_MANAGED, day: dayView(), slot: slotView()
+  integrations: integrationsView(), mail: mailSrv ? mailSrv.view() : null, perf: perfView(), review: reviewView(), itManaged: IT_MANAGED, day: dayView(), slot: slotView()
 }));
 ipcMain.on("settings:set", (_e, patch) => {
   if (!patch || typeof patch !== "object") return;
@@ -916,6 +955,7 @@ ipcMain.on("settings:set", (_e, patch) => {
   if (cur.hideInShares !== before.hideInShares) applyProtection();
   if (JSON.stringify(cur.keys) !== JSON.stringify(before.keys)) registerKeys();
   if (cur.batterySaver !== before.batterySaver) { powerSaver = null; powerTick(); }
+  if (cur.perf !== before.perf) perfApply();
   if (cur.theme !== before.theme && hub && !hub.isDestroyed()) hub.setBackgroundColor(HUB_BG());
   if (focusState.mode === "focus" && JSON.stringify([cur.quiet, cur.quietApps, cur.quietCustom]) !== JSON.stringify([before.quiet, before.quietApps, before.quietCustom])) { stopQuiet(); startQuiet(); }
   broadcast("settings", cur);
@@ -965,7 +1005,7 @@ function deskStatus() {
 function startDesk() {
   if (deskSrv || !agentSrv || SELFTEST && !process.env.ORBOMI_DESKTEST) return;
   if (!fs.existsSync(watchSrc())) { updLog("desktop chats: orbomi-watch.exe missing"); return; }
-  deskSrv = createDesktop({ exe: watchSrc(), every: 1500, log: (m) => updLog("desktop chats: " + m), onChat: (it) => { try { agentSrv.chat(it); } catch (e) { updLog("desktop chat " + e.message); } } });
+  deskSrv = createDesktop({ exe: watchSrc(), every: watchPace(), log: (m) => updLog("desktop chats: " + m), onChat: (it) => { try { agentSrv.chat(it); } catch (e) { updLog("desktop chat " + e.message); } } });
   if (settings().deskChats !== false) deskSrv.start();
 }
 function hookSrc() { return app.isPackaged ? path.join(process.resourcesPath, "hook", "orbomi-hook.exe") : path.join(__dirname, "hook", "orbomi-hook.exe"); }
@@ -1567,7 +1607,7 @@ function mailHidden() { return userAway(); }
 function startMail() {
   if (mailSrv || SELFTEST && !process.env.ORBOMI_MAILTEST) return;
   mailSrv = createMail({
-    dir: app.getPath("userData"), oauth: oauthCfg(), enc, dec, log: (m) => updLog("mail: " + m), watchExe: fs.existsSync(watchSrc()) ? watchSrc() : null,
+    dir: app.getPath("userData"), oauth: oauthCfg(), enc, dec, log: (m) => updLog("mail: " + m), watchExe: fs.existsSync(watchSrc()) ? watchSrc() : null, olkEvery: perfNow() ? 30000 : 15000,
     openUrl: (u) => shell.openExternal(u),
     remindMin: () => Number(settings().remindMin) || 0,
     onChange: (v) => { hubSend("mail", v); if (win && !win.isDestroyed()) win.webContents.send("mail", v); updateTray(); },

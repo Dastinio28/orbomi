@@ -337,3 +337,6 @@ html.aside #bubble:not(.ui):not(.out){opacity:.35}
 #bubble.keys .kr:hover,#bubble.keys .kr:focus-visible{background:rgba(127,140,200,.16);outline:0}
 #bubble.keys kbd{flex:none;min-width:19px;height:19px;display:inline-grid;place-items:center;border-radius:6px;background:var(--solid);color:var(--on-solid);font:700 10.5px/1 inherit}
 #bubble.keys .bub-acts{display:none}
+
+/* 0.9.2: slow PCs (html.lite, perf.js): no endless pulse, each one repaints her whole window */
+html.lite #dot.alert i,html.lite #bar [data-act="music"].playing .eq path,html.lite #ag-list .cv.st-wait .clw .sd{animation:none}

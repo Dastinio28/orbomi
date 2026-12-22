@@ -4,8 +4,30 @@
 const T = window.THREE;
 const P = {lav:"#B9C4EE",core:"#EEF1FF",anger:"#F2A39A",ink:"#262B4A",done:"#3F7666",focus:"#3E6178",gold:"#E8C77A",blush:"#F29BB5",blushA:"#E0525A",mouth:"#5A2E3E",tongue:"#E58C9C",line:"#C8CCE0",bind:"#8E9AD8",steam:"#E9EBF5",vein:"#E0525A",metal:"#9AA0B8",sticky:"#F4D77A"};
 const C = h => new T.Color(h).convertSRGBToLinear();
-const std = (h,o) => new T.MeshStandardMaterial(Object.assign({color:C(h),roughness:.5,metalness:0},o||{}));
-const phys = (h,o) => new T.MeshPhysicalMaterial(Object.assign({color:C(h),roughness:.25,metalness:0,clearcoat:1,clearcoatRoughness:.12},o||{}));
+/* 0.9.2: her glass is no longer computed for every pixel of every frame (clear coat, environment, lights): tools/bake-glass.js drew it
+   once, and each material reads it back from glass.js by the direction its surface faces. Same look, a fraction of the work, and no heavy
+   shader to compile at start. Without glass.js, or after setLite(false), the physical materials are used as before. */
+let LITE=!!window.OrbomiGlass,glassTex=null;
+function glassTexture(){
+  if(glassTex)return glassTex;const G=window.OrbomiGlass,b=atob(G.rgb),px=new Uint8Array(b.length);for(let i=0;i<b.length;i++)px[i]=b.charCodeAt(i);
+  const t=new T.DataTexture(px,G.w,G.h,T.RGBFormat);t.minFilter=t.magFilter=T.LinearFilter;t.generateMipmaps=false;t.needsUpdate=true;return glassTex=t;
+}
+const LITE_VS="varying vec3 vN;varying vec3 vV;\n#ifdef TEX\nvarying vec2 vU;\n#endif\nvoid main(){\n#ifdef TEX\nvU=uv;\n#endif\nvec4 mv=modelViewMatrix*vec4(position,1.0);vN=normalMatrix*normal;vV=-mv.xyz;gl_Position=projectionMatrix*mv;}";
+const LITE_FS="uniform vec3 color;uniform vec3 emissive;uniform float opacity;uniform float shine;uniform float row;uniform sampler2D glass;varying vec3 vN;varying vec3 vV;\n#ifdef TEX\nuniform sampler2D tex;varying vec2 vU;\n#endif\n"+
+  "void main(){vec3 n=normalize(vN),v=isOrthographic?vec3(0.0,0.0,1.0):normalize(vV);if(!gl_FrontFacing)n=-n;vec3 x=normalize(vec3(v.z,0.0,-v.x)),y=cross(v,x);vec2 p=vec2(dot(x,n),dot(y,n));float l=length(p);if(l>.985)p*=.985/l;"+
+  "vec2 q=vec2(p.x*.235+.25,(row+.5-p.y*.47)/3.0);vec3 d=texture2D(glass,q).rgb,s=texture2D(glass,q+vec2(.5,0.0)).rgb;vec3 c=color;\n#ifdef TEX\nc*=sRGBToLinear(texture2D(tex,vU)).rgb;\n#endif\n"+
+  "gl_FragColor=linearToOutputTexel(vec4(c*d*d*2.0+s*s*2.0*shine+emissive,opacity));}";
+function lite(o){
+  const rough=o.roughness==null?.5:o.roughness,cc=o.clearcoat||0,m=o.map||null,col=o.color||new T.Color(1,1,1),em=new T.Color(0,0,0);
+  const u={color:{value:col},emissive:{value:em},opacity:{value:o.opacity==null?1:o.opacity},shine:{value:o.envMapIntensity==null?1:o.envMapIntensity},row:{value:cc?(rough<.18?0:1):2},glass:{value:glassTexture()}};
+  if(m)u.tex={value:m};
+  const mat=new T.ShaderMaterial({uniforms:u,vertexShader:LITE_VS,fragmentShader:LITE_FS,defines:m?{TEX:1}:{},transparent:!!o.transparent,side:o.side==null?T.FrontSide:o.side});
+  mat.color=col;mat.emissive=em;if(m)mat.map=m;   /* used like any other material: .color, .emissive, .opacity */
+  Object.defineProperty(mat,"opacity",{get(){return u.opacity.value;},set(v){u.opacity.value=v;}});
+  return mat;
+}
+const std = (h,o) => {const q=Object.assign({color:C(h),roughness:.5,metalness:0},o||{});return LITE?lite(q):new T.MeshStandardMaterial(q);};
+const phys = (h,o) => {const q=Object.assign({color:C(h),roughness:.25,metalness:0,clearcoat:1,clearcoatRoughness:.12},o||{});return LITE?lite(q):new T.MeshPhysicalMaterial(q);};
 const basic = (h,o) => new T.MeshBasicMaterial(Object.assign({color:C(h)},o||{}));
 
 const TG = {
@@ -54,6 +76,7 @@ function badgeTexture(n){const key="#"+n;if(letterTex[key])return letterTex[key]
   x.font="800 "+Math.round(S*(n.length>1?.46:.58))+"px 'Segoe UI Variable Display','Segoe UI',system-ui,sans-serif";x.textAlign="center";x.textBaseline="middle";x.fillStyle="#1E2247";x.fillText(n,S/2,S/2+S*.04);
   const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=4;return letterTex[key]=t;}
 function makeEnv(renderer){
+  if(LITE)return null;   /* the baked glass already holds her studio */
   const pm=new T.PMREMGenerator(renderer),sc=new T.Scene();
   const geo=new T.SphereGeometry(10,32,16),pos=geo.attributes.position,cols=[],lo=C("#2E345C"),hi=C("#F6F7FF");
   for(let i=0;i<pos.count;i++){const t=(pos.getY(i)/10+1)/2;const c=lo.clone().lerp(hi,Math.pow(t,.8));cols.push(c.r,c.g,c.b);}
@@ -68,7 +91,7 @@ function makeEnv(renderer){
 function makeNote(){
   const white=std("#FFFFFF",{roughness:.55}),grey=basic(P.line),green=basic(P.done),inkB=basic(P.ink),metal=phys(P.metal,{metalness:.6,roughness:.3});
   const n=new T.Group();
-  n.add(new T.Mesh(new T.BoxGeometry(.5,.62,.012),new T.MeshStandardMaterial({map:paperTexture(),roughness:.7})));
+  n.add(new T.Mesh(new T.BoxGeometry(.5,.62,.012),std("#FFFFFF",{map:paperTexture(),roughness:.7})));
   const pages=new T.Mesh(new T.BoxGeometry(.49,.61,.03),std("#ECEAE2",{roughness:.9}));pages.position.z=-.02;n.add(pages);
   const back=new T.Mesh(new T.BoxGeometry(.53,.65,.03),std(P.bind,{roughness:.4}));back.position.z=-.045;n.add(back);
   for(let i=0;i<6;i++){const r=new T.Mesh(new T.TorusGeometry(.032,.008,6,16),metal);r.rotation.y=Math.PI/2;r.position.set(-.19+i*.076,.31,0);n.add(r);}
@@ -145,7 +168,7 @@ function makeSticky(){
   const geo=new T.PlaneGeometry(.52,.52,12,12),p=geo.attributes.position;
   for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i);const u=(y+.26)/.52;p.setZ(i,Math.pow(Math.max(0,.35-u),2)*.55+Math.pow(Math.max(0,x-.12),2)*.25);}
   geo.computeVertexNormals();
-  const mat=new T.MeshStandardMaterial({map:stickyTexture(NOTES[Math.floor(Math.random()*NOTES.length)]),roughness:.75,side:T.DoubleSide});mat.userData.ownMap=true;
+  const mat=std("#FFFFFF",{map:stickyTexture(NOTES[Math.floor(Math.random()*NOTES.length)]),roughness:.75,side:T.DoubleSide});mat.userData.ownMap=true;
   g.add(new T.Mesh(geo,mat));
   return g;
 }
@@ -170,7 +193,7 @@ function makeBall(){
   }
   geo.setAttribute("color",new T.BufferAttribute(cols,3));
   geo.computeVertexNormals();
-  return new T.Mesh(geo,new T.MeshStandardMaterial({map:paperTexture(),vertexColors:true,roughness:.86,flatShading:true}));
+  return new T.Mesh(geo,LITE?new T.MeshPhongMaterial({map:paperTexture(),vertexColors:true,shininess:0,flatShading:true}):new T.MeshStandardMaterial({map:paperTexture(),vertexColors:true,roughness:.86,flatShading:true}));
 }
 function makeProp(kind){
   if(kind==="note")return makeNote();
@@ -276,7 +299,7 @@ class Orbomi{
       keep.add(a.id);
       if(p){p.n=a.n;if(p.st!==a.st&&a.st==="wait")p.w0=this.tNow||0;if(p.st!==a.st||p.letter!==a.letter||p.num!==a.num){p.st=a.st;p.letter=a.letter;p.num=a.num;this.paintSat(p);}return;}
       const s={id:a.id,st:a.st,letter:a.letter,num:a.num,n:a.n,ang:null,tgt:0,grow:0,w0:this.tNow||0,ph:0};
-      s.m=new T.Mesh(this.satGeo,new T.MeshPhysicalMaterial({roughness:.22,metalness:0,clearcoat:1,clearcoatRoughness:.1,envMapIntensity:1.25}));
+      s.m=new T.Mesh(this.satGeo,phys("#FFFFFF",{roughness:.22,clearcoatRoughness:.1,envMapIntensity:1.25}));
       s.l=new T.Sprite(new T.SpriteMaterial({transparent:true,depthWrite:false}));s.l.renderOrder=6;s.l.scale.setScalar(this.SAT_R*1.5);
       s.b=new T.Sprite(new T.SpriteMaterial({transparent:true,depthWrite:false}));s.b.renderOrder=7;s.b.visible=false;this.world.add(s.b);
       s.m.scale.setScalar(.001);this.tB.add(s.m);this.world.add(s.l);this.paintSat(s);this.sat.set(a.id,s);});
@@ -469,5 +492,5 @@ class Orbomi{
     this.conf.forEach(p=>{if(p.life>2)return;p.life+=dt;p.v.y-=4.2*dt;p.v.multiplyScalar(1-dt*.6);p.m.position.addScaledVector(p.v,dt);p.m.rotation.x+=p.r.x*dt;p.m.rotation.y+=p.r.y*dt;if(p.life>1.4)p.m.scale.setScalar(Math.max(.001,(1.9-p.life)/.5));if(p.life>1.9)p.m.visible=false;});
   }
 }
-window.OrbomiKit = { Orbomi, makeEnv, makeProp, TINTS };
+window.OrbomiKit = { Orbomi, makeEnv, makeProp, TINTS, setLite: (on) => { LITE = !!on && !!window.OrbomiGlass; } };
 })();

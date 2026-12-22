@@ -21,11 +21,11 @@ let L = { h: "left", v: "up" };              // side the UI opens on
 let SET = { bubbles: true, eyesFollow: true, idleLife: true, watch: true, watchAlways: true, graceMin: 10, throwing: true, confetti: true, autoBreak: true, breakMin: 5, tint: "lavender", sites: [], block: true, activeBreaks: true, agentBubbles: true };
 
 /* ---------- 3D ---------- */
-const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const PF = window.OrbomiPerf;                // 0.9.2: how much is drawn, by PC (perf.js)
+const renderer = PF.renderer(T, canvas);
+renderer.setPixelRatio(PF.ratio());
 renderer.outputEncoding = T.sRGBEncoding;
 renderer.setClearColor(0x000000, 0);
-renderer.debug.checkShaderErrors = false;   // 0.8.1
 const scene = new T.Scene();
 scene.environment = makeEnv(renderer);
 const camera = new T.PerspectiveCamera(27, 1, 0.1, 50);
@@ -33,28 +33,32 @@ camera.position.set(0, 0.1, 7.4); camera.lookAt(0, -0.1, 0);
 scene.add(new T.HemisphereLight(0xffffff, 0x7f88c4, 0.3));
 const key = new T.DirectionalLight(0xffffff, 0.55); key.position.set(-2.5, 3.5, 4); scene.add(key);
 const rim = new T.DirectionalLight(0xffffff, 0.45); rim.position.set(1.5, 2, -4); scene.add(rim);
-const v = new Orbomi(); scene.add(v.world);
-function size3D() { renderer.setSize(G.ms, G.ms, false); canvas.style.width = canvas.style.height = G.ms + "px"; try { sizeDrop(); } catch (_) {} }   // the drop canvas is set up further down
+const v = new Orbomi(); scene.add(v.world); scene.userData.orbomi = v;
+function size3D() { renderer.setSize(G.ms, G.ms, false); canvas.style.width = canvas.style.height = G.ms + "px"; try { sizeDrop(); } catch (_) {} try { if (firstFrame) renderer.render(scene, camera); } catch (_) {} }   // the drop canvas is set up further down
 size3D();
 
 let firstFrame = false, running = true, paused = false, last = performance.now(), time = 0, lastLook = 0, lastMotion = -1e9, held = false;
 let loopQ = 0, loopT = 0;
 let SAVER = false;                           // 0.8.5: battery saver is on and the PC runs on battery (main says so)
+let AWAY = false;                            // 0.9.2: nobody at the PC for two minutes: a few images a second are enough
+const restGap = () => (AWAY ? PF.cfg().away : SAVER ? Math.max(100, PF.cfg().rest) : PF.cfg().rest);
 const isDrag = () => { try { return !!dragging; } catch (_) { return false; } };
+const barBusyNow = () => { try { return !!anim; } catch (_) { return false; } };   // the bar is opening or closing
 const vMoving = () => now0() - lastMotion < 1500 || !!v.fid || Math.abs(v.jigV) > 0.25 || Math.abs(v.jig) > 0.004 || v.sur > 0.04 || isDrag();
 const now0 = () => performance.now();
 // 0.8.1: 60 fps while she moves, ~20 at rest on a timer (no wake-up on every refresh of a 120 Hz screen), 4 checks a second when hidden
 function queueLoop() {
   if (loopQ) return;
   if (!running || paused) { loopQ = -1; loopT = setTimeout(() => { loopQ = 0; queueLoop(); }, 250); return; }
-  if (vMoving()) { loopQ = requestAnimationFrame((n) => { loopQ = 0; loop(n); }); return; }
-  loopQ = -1; loopT = setTimeout(() => { loopQ = requestAnimationFrame((n) => { loopQ = 0; loop(n); }); }, Math.max(0, (SAVER ? 100 : 44) - (now0() - last)));
+  const mv = vMoving() && !AWAY;
+  if (mv && !PF.cfg().move) { loopQ = requestAnimationFrame((n) => { loopQ = 0; loop(n); }); return; }
+  loopQ = -1; loopT = setTimeout(() => { loopQ = requestAnimationFrame((n) => { loopQ = 0; loop(n); }); }, Math.max(0, (mv || barBusyNow() ? PF.cfg().move : restGap()) - (now0() - last)));
 }
 function wakeLoop() { if (loopQ === -1) { clearTimeout(loopT); loopQ = 0; } lastMotion = now0(); queueLoop(); }
 function loop(now) {
   queueLoop();
-  const fast = now - lastMotion < 1500 || !!v.fid;            // full frame rate while she moves
-  if (!running || paused || now - last < (fast ? 12 : SAVER ? 95 : 40)) return;   // ~20 frames a second at rest (10 on battery saver), 60 while she moves
+  const fast = (now - lastMotion < 1500 || !!v.fid) && !AWAY;   // full frame rate while she moves
+  if (!running || paused || now - last < (fast || barBusyNow() ? Math.max(12, PF.cfg().move - 4) : restGap() - 4)) return;   // ~20 frames a second at rest (10 on battery saver), 60 while she moves; fewer on slow PCs (perf.js)
   const dt = Math.min(0.06, (now - last) / 1000); last = now; time += dt;
   if (now - lastLook > 5000 && !held) v.lookT.set(Math.sin(time * 0.22) * 0.18, Math.sin(time * 0.17) * 0.07);
   if (S.base !== "repos") {
@@ -67,6 +71,17 @@ function loop(now) {
   if (!firstFrame) { firstFrame = true; api.mark("first-frame"); }
 }
 queueLoop();
+/* 0.9.2: what one image of her costs on this PC, measured once a few seconds after the start; main picks the level from it */
+// a slow answer is asked again twice: right after Windows starts, the graphics chip may only be busy. The best one counts
+let perfBest = null, perfTries = 0;
+function measurePerf() {
+  if (!running || paused || AWAY) { setTimeout(measurePerf, 5000); return; }
+  try { const m = PF.measure(renderer, scene, camera); if (!perfBest || m.ms < perfBest.ms) perfBest = m; api.perfMeasured(perfBest); } catch (_) { return; }
+  if (!perfBest.soft && perfBest.ms > 5.5 && ++perfTries < 3) setTimeout(measurePerf, perfTries === 1 ? 45000 : 180000);
+}
+setTimeout(measurePerf, 6000);
+PF.on.push(() => { renderer.setPixelRatio(PF.ratio()); size3D(); layoutUI(); wakeLoop(); });
+if (api.onPerf) api.onPerf((p) => PF.set(p && p.level));
 
 /* ---------- State ---------- */
 const S = { chainI: 1, chainN: 1, chainNext: false, base: "repos", focusMin: 25, focusEnd: 0, focusDur: 25 * 60000, focusStart: 0, faitUntil: 0, angry: false, testUntil: 0, testState: null,
@@ -201,7 +216,7 @@ const FLOW = 460, CLOSE = 950, WIND = 0.55;           // ms; the opening is quic
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let barTok = 0, barBusy = false, anim = null;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-function sizeDrop() { const r = Math.min(window.devicePixelRatio || 1, 2); dropEl.width = Math.round(G.W * r); dropEl.height = Math.round(G.H * r); dropEl.style.width = G.W + "px"; dropEl.style.height = G.H + "px"; }
+function sizeDrop() { const r = PF.ratio(); dropEl.width = Math.round(G.W * r); dropEl.height = Math.round(G.H * r); dropEl.style.width = G.W + "px"; dropEl.style.height = G.H + "px"; }
 sizeDrop();
 function toScreen(w) {                                  // world point -> window pixels (+ pixels per world unit there)
   const dist = camera.position.distanceTo(w);
@@ -1252,6 +1267,7 @@ api.onCommand((c) => {
   else if (c.type === "quickadd") quickAdd();
   else if (c.type === "keys") showKeys();
   else if (c.type === "power") { SAVER = !!c.saver; satStill(); }
+  else if (c.type === "away-pc") { AWAY = !!c.on; if (!AWAY) wakeLoop(); }
   else if (c.type === "aside") { document.documentElement.classList.toggle("aside", !!c.on); if (c.on && satOver) satHide(); }
   else if (c.type === "break") startBreak(SET.breakMin);
   else if (c.type === "review") nsay("nudge", "review", "Your weekly review is ready.", 15000, { label: "Open", run: () => api.openHub("review") });

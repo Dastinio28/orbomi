@@ -1010,3 +1010,14 @@ html.dark .tag{background:rgba(160,154,255,.2);color:#CFCCFF}
 .rd-days span.z{background:rgba(var(--ink-rgb),.08)}
 @media (max-width:640px){.rd-list li{grid-template-columns:30px minmax(0,1fr) auto}.rd-bar,.rd-days{grid-column:2/-1}}
 
+/* ---------- 0.9.2: slow PCs (html.lite, set by perf.js) ----------
+   Blurs and endless pulses make the graphics chip, or the processor when there is none, repaint the page all day long.
+   Soft light becomes a plain gradient, veils become a little more opaque, pulses hold still. */
+html.lite body::before,html.lite body::after{filter:none;background:radial-gradient(closest-side,rgba(var(--hi-rgb),.55),rgba(var(--hi-rgb),0))}
+html.lite body::before{left:-14%;top:2%;width:52%;height:36%}
+html.lite body::after{right:-14%;bottom:0;width:44%;height:28%}
+html.lite .welcome,html.lite .wrap-ov{backdrop-filter:none;background:rgba(226,230,248,.93)}
+html.lite.dark .welcome,html.lite.dark .wrap-ov{background:rgba(22,25,49,.94)}
+html.lite .palette{backdrop-filter:none;background:rgba(38,43,74,.34)}
+html.lite .nav{backdrop-filter:none}
+html.lite .ag-dot,html.lite .cvc .sd,html.lite .setup-st .dot,html.lite .day-strip i.f.live{animation:none}
