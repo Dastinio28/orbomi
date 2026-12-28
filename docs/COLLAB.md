@@ -16,6 +16,7 @@ Update this file in your first and last commit of each task (see `AGENTS.md`). O
 
 | Date | Who | Topic | PR |
 |---|---|---|---|
+| 2026-12-28 | Dastan | 0.9.3: first launch, Team: the code field covered the Next button, nobody could join. The card now follows the height of its step; the button says "Join the team"; Enter works. `tools/team-test.js` plays it with real clicks | dastan/team-join |
 | 2026-12-28 | Dastan | Web build: `brands.js` was asked for by the phone page but never copied (404 at every load). Copied and cached; the build now stops if a script of the page is missing | dastan/web-logos |
 | 2026-12-22 | Dastan | 0.9.2: runs well on slow PCs (glass baked once by `tools/bake-glass.js`, three performance levels chosen from the hardware and the measured image cost, calmer background watchers, hub freed on low memory; setting Behavior > Advanced > Performance). New ORBOMI logo everywhere: the orb comes through the O, built by `tools/logo/make-logo.js` | dastan/light-and-logo |
 | 2026-12-15 | Dastan | 0.9.1: the ORBOMI logo Dastan drew (atom symbol in place of the second O) everywhere: app icon, tray, wordmarks, extension, web, site. Built by `tools/logo/make-logo.js` from `tools/logo/` | dastan/new-logo |

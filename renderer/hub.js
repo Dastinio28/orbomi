@@ -635,18 +635,22 @@ function renderWelcome() {
   if (dots.children.length !== n) dots.innerHTML = "<i></i>".repeat(n);
   steps.forEach((st, i) => { const d = $(".date", st); if (d) d.textContent = "Step " + (i + 1) + " of " + n; st.setAttribute("aria-hidden", String(i !== wStep)); });
   $("#w-track").style.transform = "translateX(" + (-100 * wStep) + "%)";
-  // 0.8.5: the card takes the height of the step on show (the setup step is longer than the others)
-  const cur = steps[wStep]; if (cur && cur.offsetHeight) $("#w-track").style.height = cur.offsetHeight + "px";
-  else requestAnimationFrame(() => { const c = wSteps()[wStep]; if (c && c.offsetHeight) $("#w-track").style.height = c.offsetHeight + "px"; });
+  if (!fitWelcome()) requestAnimationFrame(fitWelcome);
   $$("#w-dots i").forEach((d, i) => d.classList.toggle("on", i === wStep));
   $("#w-back").style.visibility = wStep ? "visible" : "hidden";
-  $("#w-next").textContent = wStep === n - 1 ? "Start using Orbomi" : "Next";
+  nextLabel();
 }
+// 0.8.5: the card takes the height of the step on show (the setup step is longer than the others).
+// 0.9.3: also when that step grows while it is on show (team code, its error line), or it would cover the buttons.
+function fitWelcome() { const c = wSteps()[wStep], h = c && c.offsetHeight; if (h) $("#w-track").style.height = h + "px"; return !!h; }
+if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (!$("#welcome").hidden) fitWelcome(); }); $$(".w-step").forEach((x) => ro.observe(x)); }
 let MODE = "individual", joining = false;
+const onTeamStep = () => { const x = wSteps()[wStep]; return !WEB && MODE === "team" && !!x && x.classList.contains("w-mode"); };
+function nextLabel() { $("#w-next").textContent = joining ? "Joining…" : onTeamStep() ? "Join the team" : wStep === wSteps().length - 1 ? "Start using Orbomi" : "Next"; }
 $$(".mode").forEach((b) => b.addEventListener("click", () => {
   MODE = b.dataset.mode;
   $$(".mode").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
-  $("#w-team").hidden = MODE !== "team"; $("#w-err").textContent = "";
+  $("#w-team").hidden = MODE !== "team"; $("#w-err").textContent = ""; fitWelcome(); nextLabel();
   if (MODE === "team") setTimeout(() => $("#w-code").focus(), 60);
   hero.v.poke(); say(MODE === "team" ? "Type the code your admin gave you." : "Just you and me, then.");
 }));
@@ -657,9 +661,9 @@ async function welcomeNext() {
     if (MODE === "team") {
       const code = $("#w-code").value.trim();
       if (!code) { $("#w-err").textContent = "Type the team code from your admin, or choose Individual."; return; }
-      if (joining) return; joining = true; $("#w-next").disabled = true; $("#w-err").textContent = "";
+      if (joining) return; joining = true; nextLabel(); $("#w-next").disabled = true; $("#w-err").textContent = "";
       const r = await api.teamJoin(code).catch(() => ({ ok: false, error: "Can't reach Orbomi's servers right now." }));
-      joining = false; $("#w-next").disabled = false;
+      joining = false; nextLabel(); $("#w-next").disabled = false;
       if (!r.ok) { $("#w-err").textContent = r.error; react("colere", 1200); return; }
       renderTeam(r.team); toast("You joined " + r.team.name);
     } else api.setMode("individual");
@@ -670,6 +674,7 @@ async function welcomeNext() {
   api.welcomeDone(); hero.v.wave(); say("Let's get to work.");
 }
 $("#w-next").addEventListener("click", welcomeNext);
+$("#w-code").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); welcomeNext(); } });
 $("#w-back").addEventListener("click", () => { if (wStep) { wStep--; renderWelcome(); } });
 function showWelcome() { wStep = 0; welcomeDetect(); renderWelcome(); $("#welcome").hidden = false; setTimeout(() => { hero.v.wave(); say("Hi, I'm Orbomi!"); }, 700); }
 
