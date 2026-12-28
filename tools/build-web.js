@@ -5,7 +5,7 @@ const fs = require("fs"), path = require("path"), crypto = require("crypto");
 const R = path.join(__dirname, "..", "renderer"), OUT = path.join(__dirname, "..", "web", "public");
 fs.mkdirSync(path.join(OUT, "vendor"), { recursive: true });
 
-const files = ["hub.css", "states.js", "hub.js", "orbomi.js", "perf.js", "glass.js", "still.png", "three.min.js", "sync-core.js", "web.js", "logo.png", "vendor/qrcode.js"];
+const files = ["hub.css", "states.js", "hub.js", "brands.js", "orbomi.js", "perf.js", "glass.js", "still.png", "three.min.js", "sync-core.js", "web.js", "logo.png", "vendor/qrcode.js"];
 for (const f of files) fs.copyFileSync(path.join(R, f), path.join(OUT, f));
 
 let html = fs.readFileSync(path.join(R, "hub.html"), "utf8");
@@ -25,6 +25,7 @@ html = html.replace("<title>Orbomi</title>", [
 ].join("\n"));
 html = html.replace('<script src="hub.js"></script>', '<script src="web.js"></script>\n<script src="hub.js"></script>');
 if (!html.includes('src="web.js"')) throw new Error("web.js not injected");
+for (const m of html.matchAll(/<script src="([^"]+)"/g)) if (!files.includes(m[1])) throw new Error(m[1] + " is asked for by the page but not copied: add it to files and shell");
 fs.writeFileSync(path.join(OUT, "index.html"), html);
 
 fs.writeFileSync(path.join(OUT, "manifest.webmanifest"), JSON.stringify({
@@ -39,7 +40,7 @@ fs.writeFileSync(path.join(OUT, "manifest.webmanifest"), JSON.stringify({
   ]
 }, null, 2));
 
-const shell = ["/", "/hub.css", "/states.js", "/hub.js", "/orbomi.js", "/perf.js", "/glass.js", "/still.png", "/three.min.js", "/sync-core.js", "/web.js", "/vendor/qrcode.js", "/logo.png", "/favicon.png", "/icon-192.png", "/manifest.webmanifest"];
+const shell = ["/", "/hub.css", "/states.js", "/hub.js", "/brands.js", "/orbomi.js", "/perf.js", "/glass.js", "/still.png", "/three.min.js", "/sync-core.js", "/web.js", "/vendor/qrcode.js", "/logo.png", "/favicon.png", "/icon-192.png", "/manifest.webmanifest"];
 const hash = crypto.createHash("sha1");
 for (const f of ["index.html", ...files]) hash.update(fs.readFileSync(path.join(OUT, f)));
 const V = "orbomi-" + hash.digest("hex").slice(0, 10);
