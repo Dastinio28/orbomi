@@ -285,6 +285,7 @@ input[type=range]:active::-webkit-slider-thumb{transform:scale(1.15)}
 .w-presets{margin-top:0;gap:6px}
 .w-foot{display:flex;align-items:center;gap:10px;padding:18px 28px 26px 36px}
 .w-dots{display:flex;gap:6px;margin-right:auto}
+.welcome.ask .w-mode .date,.welcome.ask #w-back{display:none}.welcome.ask .w-dots{visibility:hidden}
 .w-dots i{width:8px;height:8px;border-radius:4px;background:rgba(var(--ink-rgb),.18);transition:width .35s var(--spring),background .2s}
 .w-dots i.on{width:24px;background:var(--solid)}
 

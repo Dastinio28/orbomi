@@ -938,7 +938,7 @@ ipcMain.on("hub:open", (_e, view) => openHub(typeof view === "string" ? view : u
 /* ---------- IPC: the app ---------- */
 ipcMain.handle("hub:load", () => ({
   settings: settings(), focusMin: store.focusMin || 25, tasks: store.tasks || [], stats: statsView(), focus: focusState,
-  awake: !sleeping, autostart: autostart(), version: VERSION, welcome: hubWelcome, view: hubView, sync: syncInfo(), update: updateState,
+  awake: !sleeping, autostart: autostart(), version: VERSION, welcome: hubWelcome, askTeam: teamUnasked(), view: hubView, sync: syncInfo(), update: updateState,
   mode: store.mode || null, team: teamInfo(), join: pendingJoin, agents: agentsStatus(), keys: { keys: settings().keys, errors: keyErrors },
   convs: agentSrv ? agentSrv.convList() : [], convOpen: takeConvOpen(),
   quietCatalog: Quiet.CATALOG.map((c) => ({ id: c.id, name: c.name })), music: Media.UI, musicState: musicView(),
@@ -1415,6 +1415,10 @@ ipcMain.on("keys:pause", (_e, on) => { if (on) { try { globalShortcut.unregister
 
 /* ---------- Teams (see team.js and firestore.rules) ---------- */
 let pendingJoin = null, teamBusy = false;
+// 0.9.4: individual or team? Asked by the first launch, which counts as done as soon as Orbomi is on screen: cut short (a restart, an update), it never came back to it.
+const teamUnasked = () => !SELFTEST && !!store.onboarded && !store.mode && !(store.team && store.team.id) && !hubWelcome && !pendingJoin;
+// the app opens by itself on the question once, then asks when the person opens it, until there is an answer
+function teamAsk() { if (!teamUnasked() || store.teamAsked) return; store.teamAsked = Date.now(); saveStore(); openHub(); }
 function teamInfo() { const t = store.team; return t && t.id ? { id: t.id, code: Team.fmtCode(t.id), name: t.name, policy: t.policy, managed: !!t.managed, dashboard: Team.DASHBOARD } : null; }
 function applyAll() { broadcast("settings", settings()); applyProtection(); applyOnTop(); hubSend("team", teamInfo()); }
 function joinTeam(t, managed) {
@@ -1860,7 +1864,7 @@ app.whenReady().then(async () => {
   setTimeout(startUpdater, LOGIN ? 90000 : 10000);   // the update module loads later, never during sign-in
   setTimeout(prepareHub, LOGIN ? 75000 : 8000);
   setTimeout(startAgents, LOGIN ? 10000 : 1200);
-  setTimeout(teamRefresh, LOGIN ? 40000 : 6000); setInterval(teamRefresh, 30 * 60000);
+  setTimeout(async () => { await teamRefresh(); if (!first) teamAsk(); }, LOGIN ? 40000 : 6000); setInterval(teamRefresh, 30 * 60000);   // asked after the team set by an IT policy, if any
   setTimeout(syncIntegrations, LOGIN ? 60000 : 15000); setInterval(syncIntegrations, 10 * 60000);
   setTimeout(reviewNudge, LOGIN ? 70000 : 25000); setInterval(reviewNudge, 30 * 60000);
   if (!SELFTEST) { setTimeout(() => { slotCheck(); wrapCheck(); }, LOGIN ? 80000 : 30000); setInterval(() => { slotCheck(); wrapCheck(); }, 30000); }
