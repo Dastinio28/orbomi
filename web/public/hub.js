@@ -628,10 +628,10 @@ $("#site-add").addEventListener("submit", (e) => {
 });
 
 /* ---------- First launch ---------- */
-let wStep = 0;
-const wSteps = () => $$(".w-step").filter((st) => !(WEB && st.classList.contains("desk-only")) && !st.hidden);
+let wStep = 0, ASK = false;   // ASK: only the individual or team question, for whoever never answered it
+const wSteps = () => ASK ? $$(".w-mode") : $$(".w-step").filter((st) => !(WEB && st.classList.contains("desk-only")) && !st.hidden);
 function renderWelcome() {
-  const steps = wSteps(), n = steps.length, dots = $("#w-dots");
+  const steps = wSteps(), n = steps.length, dots = $("#w-dots"); $("#welcome").classList.toggle("ask", ASK);
   if (dots.children.length !== n) dots.innerHTML = "<i></i>".repeat(n);
   steps.forEach((st, i) => { const d = $(".date", st); if (d) d.textContent = "Step " + (i + 1) + " of " + n; st.setAttribute("aria-hidden", String(i !== wStep)); });
   $("#w-track").style.transform = "translateX(" + (-100 * wStep) + "%)";
@@ -646,7 +646,7 @@ function fitWelcome() { const c = wSteps()[wStep], h = c && c.offsetHeight; if (
 if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if (!$("#welcome").hidden) fitWelcome(); }); $$(".w-step").forEach((x) => ro.observe(x)); }
 let MODE = "individual", joining = false;
 const onTeamStep = () => { const x = wSteps()[wStep]; return !WEB && MODE === "team" && !!x && x.classList.contains("w-mode"); };
-function nextLabel() { $("#w-next").textContent = joining ? "Joining…" : onTeamStep() ? "Join the team" : wStep === wSteps().length - 1 ? "Start using Orbomi" : "Next"; }
+function nextLabel() { $("#w-next").textContent = joining ? "Joining…" : onTeamStep() ? "Join the team" : ASK ? "Done" : wStep === wSteps().length - 1 ? "Start using Orbomi" : "Next"; }
 $$(".mode").forEach((b) => b.addEventListener("click", () => {
   MODE = b.dataset.mode;
   $$(".mode").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
@@ -676,7 +676,8 @@ async function welcomeNext() {
 $("#w-next").addEventListener("click", welcomeNext);
 $("#w-code").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); welcomeNext(); } });
 $("#w-back").addEventListener("click", () => { if (wStep) { wStep--; renderWelcome(); } });
-function showWelcome() { wStep = 0; welcomeDetect(); renderWelcome(); $("#welcome").hidden = false; setTimeout(() => { hero.v.wave(); say("Hi, I'm Orbomi!"); }, 700); }
+function askTeam() { ASK = true; wStep = 0; renderWelcome(); $("#welcome").hidden = false; setTimeout(() => { hero.v.wave(); say("Just you, or a team?"); }, 700); }
+function showWelcome() { ASK = false; wStep = 0; welcomeDetect(); renderWelcome(); $("#welcome").hidden = false; setTimeout(() => { hero.v.wave(); say("Hi, I'm Orbomi!"); }, 700); }
 
 /* ---------- Phone and sharing (PC) / link with the PC (web) ---------- */
 function ago(ms) { if (!ms) return "not yet"; const s = Math.round((Date.now() - ms) / 1000); return s < 45 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) === 1 ? "yesterday" : Math.round(s / 86400) + " days ago"; }
@@ -765,7 +766,7 @@ api.hubLoad().then((d) => {
   go(d.view || "home");
   say(idleLine());
   hero.v.spawn();
-  if (d.welcome) showWelcome();
+  if (d.welcome) showWelcome(); else if (d.askTeam) askTeam();
   if (!WEB) {
     QCAT = d.quietCatalog || []; MSVC = d.music || []; MST = d.musicState || MST; KEYS = (d.keys && d.keys.keys) || {}; KEYERR = (d.keys && d.keys.errors) || {};
     CV = d.convs || []; renderAgents(d.agents); renderConvs(); if (d.convOpen) setTimeout(() => openConvInHub(d.convOpen), 300);
@@ -1143,6 +1144,7 @@ function renderDistract(r) {
 /* ---------- Team ---------- */
 const QNAME = (id) => (QCAT.find((c) => c.id === id) || { name: id }).name;
 function renderTeam(t) {
+  if (t && ASK && !joining && !$("#welcome").classList.contains("out")) $("#welcome").hidden = true;   // set up by the IT team meanwhile
   TEAM = t || null;
   const on = !!TEAM;
   $("#tm-out").hidden = on; $("#tm-in").hidden = !on;
