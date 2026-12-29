@@ -90,6 +90,8 @@ function createAgents(opts) {
 
   /* ---------- agents: planets on Orbomi's ring ---------- */
   const LABEL = { claude: "Claude Code", codex: "Codex", chatgpt: "ChatGPT", claudeai: "Claude", deepseek: "DeepSeek", grok: "Grok", cursor: "Cursor", run: "Command" };
+  // the workflow it belongs to (work.js), for the ring, the board and the bubbles
+  const workOf = (id) => (opts.workOf ? opts.workOf(id) : null);
   const base = (p) => (p ? String(p).replace(/[\\/]+$/, "").split(/[\\/]/).pop().slice(0, 40) : "");
   const short = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s; };
   // the mark on its planet: the app's letter (C, X, G), or the agent's number when the same app has several at once
@@ -99,7 +101,7 @@ function createAgents(opts) {
     for (const [k, a] of agents) if ((a.state === "done" || a.state === "err") && now - a.t > KEEP_DONE || now - a.t > KEEP_RUN) agents.delete(k);
     const L = [...agents.values()].sort((a, b) => a.since - b.since).slice(-MAX), per = {};
     for (const a of L) per[a.kind] = (per[a.kind] || 0) + 1;
-    return L.map((a) => ({ ...a, tag: per[a.kind] > 1 && a.n ? String(a.n) : LETTER(a) }));
+    return L.map((a) => ({ ...a, tag: per[a.kind] > 1 && a.n ? String(a.n) : LETTER(a), work: workOf(a.conv || a.id) }));
   }
   // its number: the smallest one free when it arrives, kept as long as it stays (1, 2, 3…)
   function freeNumber() { const used = new Set([...agents.values()].map((x) => x.n)); let n = 1; while (used.has(n)) n++; return n; }
@@ -145,7 +147,7 @@ function createAgents(opts) {
     const state = (c.state === "run" || c.state === "wait") && Date.now() - c.t > KEEP_RUN ? "idle" : c.state;   // no news for hours: it stopped without saying
     return { id: c.id, src: c.src, name: c.name, project: c.project, title: c.title, state, msg: c.msg, t: c.t, t0: c.t0, unread: !!c.unread,
       dur: last.t1 && last.t0 ? last.t1 - last.t0 : 0, steps: last.steps || 0, open: !!(last.t0 && !last.t1), nT: c.nT || c.turns.length,
-      desk: !!c.desk, hist: c.hist || [], work: c.turns.reduce((n, x) => n + (x.t0 ? (x.t1 || Date.now()) - x.t0 : 0), 0), perm: permOf(c.id) };
+      desk: !!c.desk, wf: workOf(c.id), hist: c.hist || [], work: c.turns.reduce((n, x) => n + (x.t0 ? (x.t1 || Date.now()) - x.t0 : 0), 0), perm: permOf(c.id) };
   };
   function convList() { const old = Date.now() - CONV_TTL; return [...convs.values()].filter((c) => c.t > old).sort((a, b) => b.t - a.t).map(summary); }
   // an hour after it was last used, a conversation leaves: from the list, from the ring, and its notifications go (main)
@@ -158,7 +160,7 @@ function createAgents(opts) {
     if (opts.onExpire) opts.onExpire(gone);
     return gone;
   }
-  function convChanged(c, ev) { saveConvs(); if (opts.onConv) opts.onConv(convList(), c ? Object.assign(summary(c), { ev }) : null); }
+  function convChanged(c, ev) { saveConvs(); if (c && ev && opts.onWork) opts.onWork(c, ev); if (opts.onConv) opts.onConv(convList(), c ? Object.assign(summary(c), { ev }) : null); }
   function conv(id, src, at, patch) {
     let c = convs.get(id);
     if (!c) {
@@ -376,7 +378,7 @@ function createAgents(opts) {
     if (!key) return;
     const id = site + ":" + key, prev = b.prev ? site + ":" + String(b.prev).replace(/[^\w-]/g, "").slice(0, 80) : null;
     if (prev && prev !== id && convs.has(prev) && !convs.has(id)) {                         // a new chat got its address
-      const c = convs.get(prev); convs.delete(prev); c.id = id; convs.set(id, c);
+      const c = convs.get(prev); convs.delete(prev); c.id = id; convs.set(id, c); if (opts.onWorkRename) opts.onWorkRename(prev, id);
       if (agents.has(prev)) { const a = agents.get(prev); agents.delete(prev); a.id = id; a.conv = id; agents.set(id, a); }
     }
     chatSeen = Date.now();
@@ -404,7 +406,9 @@ function createAgents(opts) {
     const st = String(b.state || "").toLowerCase();
     const state = ["run", "wait", "done", "err", "end"].includes(st) ? st : st === "error" || st === "failed" ? "err" : st === "running" ? "run" : st === "waiting" ? "wait" : "run";
     const kind = String(b.kind || "run").slice(0, 20);
-    upsert(b.id || (kind + ":" + (b.agent || "task")), { name: b.agent || LABEL[kind] || "Command", kind, project: base(b.project), state, msg: b.msg || b.title || (state === "done" ? "finished" : state === "err" ? "failed" : state === "wait" ? "is waiting for you" : "working") });
+    const id = String(b.id || (kind + ":" + (b.agent || "task"))).slice(0, 120), title = b.agent || LABEL[kind] || "Command";
+    if (opts.onWork && state !== "end") opts.onWork({ id, src: kind, project: base(b.project), title, state, t: Date.now(), agentOnly: true }, state);
+    upsert(id, { name: b.agent || LABEL[kind] || "Command", kind, project: base(b.project), state, msg: b.msg || b.title || (state === "done" ? "finished" : state === "err" ? "failed" : state === "wait" ? "is waiting for you" : "working") });
   }
 
   /* ---------- events kept by orbomi-hook.exe while Orbomi was closed ---------- */
@@ -497,6 +501,7 @@ function createAgents(opts) {
   async function start() {
     token = loadToken();
     loadConvs();
+    if (opts.onWork) for (const c of convs.values()) opts.onWork(c, "load");
     const ok = await listenOn(0);
     if (!ok) { log("agent server: no free port"); return { ok: false, away: { done: [] } }; }
     writeFiles(); migrateOldCli();

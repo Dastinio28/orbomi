@@ -1260,6 +1260,7 @@ api.onCommand((c) => {
   else if (c.type === "celebrate") celebrate();
   else if (c.type === "agent") agentSay(c.a);
   else if (c.type === "away") awaySay(c);
+  else if (c.type === "workSuggest") { const cv = CONVS.find((x) => x.id === c.id); nsay("nudge", "wf:" + c.id, "“" + String(c.title || "").slice(0, 60) + "” came back " + c.n + " times. Make it a workflow?", 15000, { label: "See it", run: () => api.openHub("workflows") }, cv ? brandOfKind(cv.src) : ""); }
   else if (c.type === "mail") { v.poke(); lastMotion = performance.now(); const m = c.m || {}; nsay("mail", "mail", (c.more ? (c.more + 1) + " new emails. First, from " : "New email from ") + m.from + ": “" + m.subject + "”", 9000, m.url ? { label: "Open", run: () => api.mailOpen(m.url) } : { label: "See", run: () => api.openHub("mail") }, m.kind === "google" ? "gmail" : m.kind === "microsoft" || m.kind === "outlook" ? "outlook" : "mail"); }
   else if (c.type === "event") { const e = c.e || {}; v.poke(); lastMotion = performance.now(); nsay("event", "ev:" + (e.title || ""), (e.inMin ? "In " + e.inMin + " min: " : "Starting now: ") + e.title + (e.where && !/^https?:/.test(e.where) ? " · " + e.where : "") + (c.focus ? ". Wrap up your focus." : "."), e.inMin ? 12000 : 20000, e.join ? { label: "Join", run: () => api.mailOpen(e.join) } : { label: "See", run: () => api.openHub("mail") }, e.brand || "calendar"); }
   else if (c.type === "musiclinked") say("Got your " + c.name + " playlist. Play it from here.", 5000, null, c.id || (BR ? BR.id(c.name) : ""));

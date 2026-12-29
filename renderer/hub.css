@@ -1022,3 +1022,39 @@ html.lite.dark .welcome,html.lite.dark .wrap-ov{background:rgba(22,25,49,.94)}
 html.lite .palette{backdrop-filter:none;background:rgba(38,43,74,.34)}
 html.lite .nav{backdrop-filter:none}
 html.lite .ag-dot,html.lite .cvc .sd,html.lite .setup-st .dot,html.lite .day-strip i.f.live{animation:none}
+
+/* ---------- Workflows (hub-work.js): the suggestion, the list, the sheet ---------- */
+.cv-view{width:auto;min-width:300px}
+.wf-sug{display:flex;align-items:center;gap:14px;margin:0 0 14px;padding:12px 14px;border-radius:16px;background:rgba(124,140,240,.12);border:1px solid rgba(124,140,240,.28)}
+.wf-sug .lw,.wfr .lw{position:relative;width:34px;height:34px;flex:none}
+.wf-sug .lw .logo,.wfr .lw .logo{width:100%;height:100%;border-radius:11px;font-size:11px;font-weight:700;color:var(--ink)}
+.wf-sug p{margin:0;flex:1;min-width:0;font-size:14px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere}
+.wf-sa{display:flex;gap:6px;flex:none}
+.wf-sa .btn{height:36px;padding:0 14px;font-size:13px}
+.wfs{display:grid;gap:8px}
+.wfr{all:unset;box-sizing:border-box;display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:11px 14px;border-radius:14px;background:rgba(var(--hi-rgb),.78);border:1px solid rgba(var(--ink-rgb),.07);cursor:pointer;transition:background .15s,box-shadow .15s}
+.wfr:hover{background:var(--card)}
+.wfr:focus-visible{outline:2px solid var(--peri);outline-offset:2px}
+.wfr.sel{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink);background:var(--card)}
+.wfr .tx{min-width:0}
+.wfr b{display:block;font-size:14px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wfr small{display:block;margin-top:1px;font-size:12.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wf-by{font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.wf-card{width:min(520px,100%)}
+.wf-form,.wf-fields{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 16px;align-items:center}
+.wf-form label,.wf-fields label{font-size:13px;font-weight:600;color:var(--ink-2)}
+.wf-form input,.wf-fields input{height:40px;min-width:0;padding:0 13px;border:1px solid rgba(var(--ink-rgb),.12);border-radius:12px;background:rgba(var(--hi-rgb),.75);font-size:14px;color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s}
+.wf-fields input{height:34px;border-color:transparent;background:transparent;padding:0 8px;font-weight:600}
+.wf-fields input:hover{background:rgba(var(--hi-rgb),.7)}
+.wf-form input:focus,.wf-fields input:focus{border-color:var(--peri);background:rgba(var(--hi-rgb),.85);box-shadow:0 0 0 4px rgba(142,154,216,.25)}
+.wf-h{margin:18px 0 8px;font-size:13px;font-weight:700;color:var(--ink)}
+.wf-runs{list-style:none;margin:0 0 14px;padding:0}
+.wf-runs li{display:flex;align-items:center;gap:9px;padding:7px 0;border-top:1px solid rgba(var(--ink-rgb),.07);font-size:13px}
+.wf-runs li:first-child{border-top:0}
+.wf-runs li .st-ico{width:16px;height:16px}
+.wf-runs li b{font-weight:600}
+.wf-runs li span{margin-left:auto;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.wf-tag{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:0 0 14px;font-size:13px;color:var(--ink-2)}
+.link.soft{margin-left:auto;color:var(--ink-2);font-weight:500}
+.cv-sheet .sh-acts .link.soft{margin-left:0}
+@media (max-width:1100px){.wf-sug{flex-wrap:wrap}.wf-sug p{flex-basis:60%}}

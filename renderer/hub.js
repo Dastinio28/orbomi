@@ -173,6 +173,7 @@ $("#subnav").addEventListener("keydown", (e) => {
 function go(v) {
   v = String(v || "home");
   if (v === "wrap") { go("home"); openWrap(); return; }
+  if (v === "workflows") { go("agents"); window.OrbomiHub.tab("workflows"); return; }
   v = VIEW_ALIAS[v] || v;
   const grp = GROUPS.find((g) => g.id === v && !g.views.some((x) => x[0] === v));
   if (grp) { const L = groupViews(grp); v = GLAST[grp.id] && viewOk(GLAST[grp.id]) ? GLAST[grp.id] : L.length ? L[0][0] : "home"; }
@@ -753,6 +754,7 @@ if (window.ResizeObserver) new ResizeObserver(fitSoon).observe($(".side-foot"));
 
 /* ---------- Start ---------- */
 api.hubLoad().then((d) => {
+  window.OrbomiHub.data = d; if (window.OrbomiHub.work) window.OrbomiHub.work.load(d);
   if (d.perf) { PERF = d.perf; PF.set(PERF.level); }
   SET = d.settings || {}; TASKS = d.tasks || []; STATS = d.stats || STATS; FST = d.focus || FST; AWAKE = d.awake !== false; AUTOSTART = !!d.autostart;
   applyTheme(); DAY = d.day || null; SLOT = d.slot || null;
@@ -865,6 +867,13 @@ function badgeAgents() {
   nb.textContent = waiting + unread; nb.hidden = !(waiting + unread); nb.classList.toggle("need", !!waiting);
   nb.title = [waiting ? waiting + " need" + (waiting > 1 ? "" : "s") + " you" : "", unread ? unread + " new answer" + (unread > 1 ? "s" : "") : ""].filter(Boolean).join(", ");
 }
+
+/* ---------- What the pages kept in their own files use (hub-work.js) ---------- */
+window.OrbomiHub = {
+  $, $$, api, WEB, toast, react, say, go, esc, ago, dur, copy, logoHtml: (...a) => logoHtml(...a), srcName: (k) => CV_SRC[k] || k || "",
+  view: () => view, convs: () => CV, board: () => boardItems(), pick: (id) => { cvSel = id; }, poke: () => hero.v.poke(), renderConvs: () => renderConvs(), openOne: (c) => openOne(c), data: {},
+  tab: (v) => { cvView = v; $$("[data-cvv]").forEach((x) => x.setAttribute("aria-checked", String(x.dataset.cvv === v))); renderConvs(); }
+};
 
 /* ---------- Brand logos (brands.js), initials when a brand has none ---------- */
 function logoHtml(id, cls, fallback) {
@@ -998,6 +1007,7 @@ function renderSheet(items) {
     eye.addEventListener("click", () => { c.unread = false; api.convViewed(c.id); renderConvs(); });
     $(".sh-acts", box).append(eye);
   }
+  if (window.OrbomiHub.work) window.OrbomiHub.work.sheet(c, box);
 }
 function renderLegend() {
   const l = $("#ag-legend"); if (!l || l.dataset.done) return; l.dataset.done = "1";
@@ -1009,6 +1019,9 @@ function renderConvs(list) {
   renderLegend();
   const items = boardItems();
   if (!items.some((c) => c.id === cvSel)) cvSel = (items.slice().sort(sortUrgent)[0] || {}).id || null;
+  const WK = window.OrbomiHub.work;
+  if (WK) WK.suggest(items);
+  if (WK && WK.show(cvView === "workflows")) { badgeAgents(); return; }                    // the Workflows tab draws its own list and sheet (hub-work.js)
   $("#cv-board").hidden = cvView !== "board"; $("#cv-projects").hidden = cvView !== "projects";
   const none = !items.length && cvFilter !== "chats" && !CV.length && !(AG.list || []).length;
   $("#cv-pane").classList.toggle("empty", none); $("#cv-pane").parentElement.classList.toggle("empty", none); $("#ag-legend").hidden = none; $("#cv-sheet").hidden = none;
