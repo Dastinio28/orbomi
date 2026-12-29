@@ -5,7 +5,7 @@ const T = window.THREE;
 const { Orbomi, makeEnv, TINTS } = window.OrbomiKit;
 const $ = (s) => document.querySelector(s);
 const root = $("#root"), canvas = $("#mascot"), bar = $("#bar"), list = $("#list"), bub = $("#bubble"), dot = $("#dot");
-const cards = { tasks: $("#card-tasks"), focus: $("#card-focus"), agents: $("#card-agents") };
+const cards = { tasks: $("#card-tasks"), focus: $("#card-focus"), agents: $("#card-agents"), recap: $("#card-recap") };
 const BR = window.VQBrands, Arc = window.VQArc;
 // the real logo of a brand (Claude, ChatGPT, YouTube...) as a small tile; "" when it has none
 function logoTile(id, cls) {
@@ -375,7 +375,7 @@ function openBar() {
   anim = { kind: "open", phase: "wind", i: l.i, ms: FLOW, dir: 1, springy: true, tok };
 }
 function closeBar(instant) {
-  if (!open.bar) return;
+  if (!open.bar) { if (open.card) setCard(null); return; }
   ++barTok;
   open.bar = false; clearTimeout(hideTimer);
   setCard(null, true); sendRects(); sendPanel();
@@ -520,7 +520,7 @@ function hideBubble(why) {
    Words from outside (agents, mail, calendar, offers) wait their turn by urgency: an agent that needs you, a meeting soon,
    the end of a focus, an agent done, a mail. During a focus only the first two get through; the rest wait for its end.
    "+N" shows the next one. A kind left unanswered five times in a row goes quiet: counted, summed up at most once an hour. */
-const PRIO = { wait: 5, event: 4, verdict: 4, fixed: 3, stuck: 3, err: 3, focusEnd: 3, focusInfo: 3, done: 2, away: 2, wrap: 2, mail: 1, slot: 1, nudge: 1, summary: 0 };
+const PRIO = { wait: 5, event: 4, verdict: 4, recap: 3, fixed: 3, stuck: 3, err: 3, focusEnd: 3, focusInfo: 3, done: 2, unk: 2, away: 2, wrap: 2, mail: 1, slot: 1, nudge: 1, summary: 0 };
 const HUSHABLE = ["mail", "event", "done", "focusEnd", "slot", "away", "nudge"];
 const HUSH_SAY = { mail: "new mail", event: "event reminders", done: "finished agents", focusEnd: "end-of-session offers", slot: "best-slot offers", away: "while-you-were-away news", nudge: "nudges" };
 const QUIET_W = { mail: ["email", "emails"], event: ["reminder", "reminders"], done: ["agent finished", "agents finished"], focusEnd: ["session ended", "sessions ended"], slot: ["slot offer", "slot offers"], away: ["away note", "away notes"], nudge: ["nudge", "nudges"] };
@@ -530,9 +530,10 @@ const saveIgn = () => { try { localStorage.setItem("vq.ign", JSON.stringify(Q.ig
 function nsay(kind, key, text, ms, action, brand, tone, extra) { notify(Object.assign({ kind, key, text, ms, action: action || null, brand: brand || "", tone: tone || "" }, extra || {})); }
 function bubFree() { return bub.classList.contains("out") && !open.card && !isDrag() && !tour.on && !S.sleeping && !coach; }
 function notify(n) {
-  if (S.sleeping || tour.on) return;
   n.prio = PRIO[n.kind] != null ? PRIO[n.kind] : 1; n.t = Date.now(); n.until = n.t + Math.max(90000, (n.ms || 6000) * 4);
   if (HUSHABLE.includes(n.kind) && (SET.hush || []).includes(n.kind)) { Q.quiet[n.kind] = (Q.quiet[n.kind] || 0) + 1; return; }
+  if (S.base === "focus" && recapTakes(n)) return;                                       // kept for the end of the focus, even while she sleeps
+  if (S.sleeping || tour.on) return;
   if (n.key) { Q.list = Q.list.filter((x) => x.key !== n.key); Q.held = Q.held.filter((x) => x.key !== n.key); }
   if (S.base === "focus" && n.prio < 4) { Q.held.push(n); qMore(); return; }
   if (Q.cur && n.key && Q.cur.key === n.key) { Q.cur = null; qShow(n); return; }         // newer news about the same thing takes its place
@@ -575,7 +576,7 @@ function qMore() {
   b.hidden = !n; b.textContent = "+" + n; b.title = n ? n + " more waiting" : "";
   if (Q.cur && !bub.classList.contains("out")) { bub.classList.toggle("ui", !!(Q.cur.action || n)); sendRects(); }
 }
-function qRelease() { if (Q.held.length) { Q.list.push(...Q.held); Q.held = []; qSoon(2600); } }
+function qRelease() { if (Q.held.length) { for (const n of Q.held) n.until = Date.now() + Math.max(90000, (n.ms || 6000) * 4); Q.list.push(...Q.held); Q.held = []; qSoon(2600); } }
 function qStale() {
   const waiting = (id) => AGL.some((a) => a.id === id && a.state === "wait");
   const fresh = (x) => !(x.kind === "wait" && x.aid && !waiting(x.aid));
@@ -583,6 +584,66 @@ function qStale() {
   if (Q.cur && !fresh(Q.cur) && !bub.classList.contains("out")) hideBubble("stale");
   else qMore();
 }
+/* ---------- 0.9.6: the recap of a focus ----------
+   What is not a decision is kept, with its reason, until the focus ends (renderer/recap.js holds the rules). Before, a kept
+   message had its own 90 seconds to live: in a real focus it was gone before it could be said. In memory only, for an hour. */
+const RC = window.VQRecap, R = { live: [], from: 0, items: [], a: 0, b: 0, until: 0, seen: true };
+function recapTakes(n) {
+  const x = { kind: n.kind, key: n.key, aid: n.aid || "", conv: n.conv || "", text: n.row || n.text, brand: n.brand, t: n.t, n: n.cnt || 1, action: n.action && n.kind !== "wait" ? n.action : null };
+  if (RC.isThrough(n.kind)) { RC.add(R.live, x); keptBtn(); return false; }
+  if (n.prio >= 4 || n.now || n.kind === "fixed") return false;                                   // "What fixed it?" is a question with a line to fill in: it comes back whole after
+  RC.add(R.live, x); keptBtn(); return true;
+}
+const recapLive = (id) => { const c = CONVS.find((k) => k.id === id), a = c || AGL.find((k) => k.id === id); return a ? { state: a.state, seen: !!c && !c.unread } : null; };
+const recapOn = () => S.base === "focus" || Date.now() < R.until && R.items.length > 0;
+const recapRows = () => RC.rows(S.base === "focus" ? R.live : recapOn() ? R.items : [], recapLive);
+function recapStart() { if (!R.live.length || !R.from) R.from = Date.now(); keptBtn(); }
+// the focus is over: what it kept becomes the recap. Returns its line ("2 agents finished, 1 email"), or "" when nothing was kept
+function recapEnd() {
+  const from = R.from || S.focusStart;
+  if (SET.agentBubbles !== false) for (const c of CONVS) {                               // ended or went silent without a word from her (asleep, away)
+    const at = (c.hist && c.hist.length && c.hist[c.hist.length - 1][1]) || c.t, kind = c.state === "idle" ? "unk" : c.state === "done" && c.unread ? "done" : "";
+    if (kind && at >= from && !R.live.some((x) => x.aid === c.id && x.kind !== "wait")) RC.add(R.live, { kind, key: "ag:" + c.id, aid: c.id, conv: c.id, text: (AG_SRC[c.src] || c.name) + (c.title ? ": “" + c.title + "”" : ""), brand: brandOfKind(c.src), t: at, action: { label: "Open", run: () => api.convOpen(c.id) } });
+  }
+  const fresh = !R.seen && Date.now() < R.until;                                         // sessions in a row: one recap not read yet joins the next
+  R.items = R.live.reduce((L, x) => RC.add(L, x), fresh ? R.items : []); if (!fresh) R.a = from;
+  R.b = Date.now(); R.live = []; R.from = 0; R.until = Date.now() + RC.KEEP; R.seen = false;
+  const rows = RC.rows(R.items, recapLive), line = rows.some((r) => !r.through || r.open) ? RC.line(rows) : "";
+  if (!line) { R.items = []; R.seen = true; }
+  keptBtn(); return line;
+}
+function recapSay(first, line, alt) { nsay("recap", "fe", first + " Kept for you: " + line + ".", 25000, { label: "See the recap", run: recapOpen }, "", "", alt ? { alt } : null); }
+function recapOpen() { renderRecap(); if (S.base !== "focus") R.seen = true; setBarCard("recap"); }
+function recapClear() { if (S.base === "focus") R.live = []; else { R.items = []; R.until = 0; R.seen = true; } keptBtn(); if (open.card === "recap") setBar(false); }
+function renderRecap() {
+  const L = recapRows(), ul = $("#rc-list"), going = S.base === "focus"; ul.textContent = "";
+  $("#rc-title").textContent = going ? "Kept so far" : "While you focused";
+  $("#rc-sub").textContent = going ? "Since " + hhmm(R.from || S.focusStart) : hhmm(R.a) + " to " + hhmm(R.b) + " · stays until " + hhmm(R.until);
+  $("#rc-clear").hidden = !L.length; $("#rc-foot").hidden = !L.some((r) => r.kind === "done");
+  if (!L.length) { const li = document.createElement("li"); li.className = "empty rc"; li.textContent = "Nothing left here."; li.style.display = "block"; ul.append(li); }
+  for (const r of L) {
+    const li = document.createElement("li"); li.className = "rc" + (r.open ? " open" : "");
+    li.innerHTML = (logoTile(r.brand === "run" ? "cli" : r.brand, "cl") || '<span class="cl"></span>') + '<div class="cv-t"><b></b><small class="when"></small><small class="why"></small></div>';
+    li.querySelector("b").textContent = r.text;
+    const verb = { done: "Finished", err: "Failed", unk: "Stopped", wait: "Asked" }[r.kind];
+    const many = r.n > 1 ? r.kind === "done" ? r.n + " turns" : r.kind === "wait" ? r.n + " questions" : r.kind === "mail" ? r.n + " emails" : r.n + " times" : "";
+    li.querySelector(".when").textContent = [(verb ? verb + " at " : "At ") + hhmm(r.t), many, r.now].filter(Boolean).join(" · ");
+    li.querySelector(".why").textContent = r.why + ".";
+    const act = r.kind === "wait" ? (r.open ? { label: "See", run: () => setBarCard("agents") } : null) : r.action;
+    if (act) { const b = document.createElement("button"); b.type = "button"; b.className = "cv-open"; b.textContent = act.label; b.addEventListener("click", () => act.run()); li.append(b); }
+    ul.append(li);
+  }
+  if (open.card === "recap") { layoutUI(); sendRects(); sendPanel(); }
+}
+// the line at the foot of the focus card: how many are kept, and the way to them
+function keptBtn() {
+  const b = $("#f-kept"), n = recapOn() ? recapRows().filter((r) => S.base !== "focus" || !r.through).length : 0, was = b.hidden;
+  b.hidden = !n; b.textContent = S.base === "focus" ? n + " kept for the end" : "See the recap · " + n;
+  if (was !== b.hidden && open.card === "focus") { layoutUI(); sendRects(); sendPanel(); }
+}
+$("#f-kept").addEventListener("click", recapOpen);
+$("#rc-clear").addEventListener("click", recapClear);
+setInterval(() => { if (R.items.length && Date.now() >= R.until) { R.items = []; R.seen = true; keptBtn(); if (open.card === "recap" && S.base !== "focus") renderRecap(); } }, 30000);
 function hushKind(kind) {
   Q.ign[kind] = 0; saveIgn();
   const h = [...new Set([...(SET.hush || []), kind])]; SET.hush = h; api.setSettings({ hush: h });
@@ -607,7 +668,7 @@ function keyRows() {
   const c = urgentConv(), nm = c ? AG_SRC[c.src] || c.name || "Your agent" : "";
   const ag = !c ? "Your agents" : c.perm || c.state === "wait" ? nm + " needs you" : c.state === "err" ? nm + " failed" : "See what " + nm + " did";
   return [["F", S.base === "focus" ? "Stop the focus" : "Focus " + S.focusMin + " min", "focus"], ["T", "Add a task", "task"],
-    ["B", S.base === "pause" ? "End the break" : "Take a " + SET.breakMin + "-min break", "brk"], ["A", ag.length > 28 ? ag.slice(0, 27) + "…" : ag, "agent"], ["V", "Hide me", "sleep"]];
+    ...(recapOn() && recapRows().length ? [["R", S.base === "focus" ? "What I kept so far" : "See the recap", "recap"]] : []), ["B", S.base === "pause" ? "End the break" : "Take a " + SET.breakMin + "-min break", "brk"], ["A", ag.length > 28 ? ag.slice(0, 27) + "…" : ag, "agent"], ["V", "Hide me", "sleep"]];
 }
 // she is asking what became of a result: the same shortcut answers it, 1 2 3
 let keysVd = null;
@@ -633,6 +694,7 @@ function keysDo(id) {
   hideBubble(id === "task" ? "keysTask" : "keys");
   if (id.startsWith("vd:")) { if (keysVd) sign(keysVd, id.slice(3)); return; }
   if (id === "focus") { if (S.base === "focus") stopFocus(); else startFocus(S.focusMin * 60000); }
+  else if (id === "recap") recapOpen();
   else if (id === "task") quickAdd();
   else if (id === "brk") { if (S.base === "pause") stopFocus(); else startBreak(SET.breakMin); }
   else if (id === "agent") { const c = urgentConv(); if (c && !c.perm) api.convOpen(c.id); else setBarCard("agents"); }
@@ -641,7 +703,7 @@ function keysDo(id) {
 document.addEventListener("keydown", (e) => {
   if (!bub.classList.contains("keys") || bub.classList.contains("out")) return;
   if (e.key === "Escape") { e.preventDefault(); hideBubble("keys"); return; }
-  const id = keysVd ? { 1: "vd:ok", 2: "vd:fix", 3: "vd:toss" }[e.key] : { f: "focus", t: "task", b: "brk", a: "agent", v: "sleep" }[String(e.key || "").toLowerCase()];
+  const id = keysVd ? { 1: "vd:ok", 2: "vd:fix", 3: "vd:toss" }[e.key] : { f: "focus", r: recapOn() && recapRows().length ? "recap" : "", t: "task", b: "brk", a: "agent", v: "sleep" }[String(e.key || "").toLowerCase()];
   if (id && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); keysDo(id); }
 });
 
@@ -792,8 +854,10 @@ document.querySelectorAll(".presets [data-min]").forEach((b) => b.addEventListen
 function pushFocus() { api.focusState({ mode: S.base, end: S.focusEnd, dur: S.focusDur, chain: S.chainN > 1 && S.base !== "repos" ? [S.chainI, S.chainN, S.chainNext ? 1 : 0] : null }); }
 function startFocus(ms, chainI, task) {
   if (!chainI) { S.chainN = clamp((SET.chain | 0) || 1, 1, 4); S.chainI = 1; } else S.chainI = chainI;
-  S.chainNext = false;
+  S.chainNext = false; const going = S.base === "focus";
   S.base = "focus"; S.focusDur = ms; S.focusStart = Date.now(); S.focusEnd = Date.now() + ms; S.faitUntil = 0;
+  if (!going) { R.live = []; R.from = 0; } recapStart();
+  if (open.card === "recap") setBar(false);
   const min = Math.round(ms / 60000);
   say(ms < 120000 ? "Test focus: 1 min." : chainI > 1 ? "Focus " + S.chainI + " of " + S.chainN + ". Here we go." : S.chainN > 1 ? S.chainN + " in a row. First one: " + min + " min." : task ? min + " min on “" + (task.length > 28 ? task.slice(0, 27) + "…" : task) + "”." : min + " min. I'll guard the door.", 3000);
   apply(); pushFocus();
@@ -807,10 +871,13 @@ function startBreak(min, quiet) {
 }
 function stopFocus() {
   if (S.base === "pause" && S.chainNext) { if (coach) { stopCoach(); hideBubble(); } startFocus(S.focusMin * 60000, S.chainI + 1); return; }   // skipping a break in a row: the next focus now
-  S.chainN = 1; S.chainNext = false;
+  S.chainN = 1; S.chainNext = false; const was = S.base === "focus";
   if (S.base === "focus") { const el = (Date.now() - S.focusStart) / 60000; if (el >= 1) api.stat({ focusMin: el, completed: false, start: S.focusStart }); }
   if (coach) { stopCoach(); hideBubble(); }
   S.base = "repos"; if (S.angry) calmDown(false); apply(); pushFocus(); qRelease();
+  const kept = was ? recapEnd() : ""; if (!kept) return;
+  if (open.card === "focus") { renderRecap(); R.seen = true; setCard("recap"); }             // stopped from the card: the recap takes its place
+  else recapSay("Focus stopped.", kept);
 }
 $("#start").addEventListener("click", () => startFocus(S.focusMin * 60000));
 $("#fstop").addEventListener("click", stopFocus);
@@ -854,9 +921,11 @@ function tick() {
     api.stat({ focusMin: S.focusDur / 60000, completed: true, start: S.focusStart });
     S.base = "repos"; if (S.angry) calmDown(false);
     S.faitUntil = now + 3500; v.burst(true); qRelease();
-    if (S.chainN > 1 && S.chainI < S.chainN) { S.chainNext = true; startBreak(SET.breakMin, true); nsay("focusInfo", "fe", "Focus " + S.chainI + " of " + S.chainN + " done. " + SET.breakMin + "-minute break.", 4500); }
-    else if (S.chainN > 1) { const n = S.chainN; S.chainN = 1; S.chainNext = false; startBreak(15, true); nsay("focusInfo", "fe", "All " + n + " done! Take 15 minutes.", 6000); }
-    else if (SET.autoBreak && S.focusDur >= 120000) { startBreak(SET.breakMin, true); nsay("focusInfo", "fe", "Session complete. " + SET.breakMin + "-minute break.", 4000); }
+    const kept = recapEnd(), over = (t, ms) => { if (kept) recapSay(t, kept); else nsay("focusInfo", "fe", t, ms); };
+    if (S.chainN > 1 && S.chainI < S.chainN) { S.chainNext = true; startBreak(SET.breakMin, true); over("Focus " + S.chainI + " of " + S.chainN + " done. " + SET.breakMin + "-minute break.", 4500); }
+    else if (S.chainN > 1) { const n = S.chainN; S.chainN = 1; S.chainNext = false; startBreak(15, true); over("All " + n + " done! Take 15 minutes.", 6000); }
+    else if (SET.autoBreak && S.focusDur >= 120000) { startBreak(SET.breakMin, true); over("Session complete. " + SET.breakMin + "-minute break.", 4000); }
+    else if (kept) recapSay("Session complete.", kept, { label: SET.breakMin + "-min break", run: () => startBreak(SET.breakMin) });
     else nsay("focusEnd", "fe", "Session complete. Well done.", 9000, { label: "Take a " + SET.breakMin + "-min break", run: () => startBreak(SET.breakMin) });
     pushFocus();
   } else if (S.base === "pause" && now >= S.focusEnd && S.chainNext) {
@@ -892,8 +961,11 @@ const COACH = [
   { t: "Stand up and stretch your arms.", s: 25, f: "stretch" },
   { t: "Drink a glass of water.", s: 15, f: "hop" }
 ];
-let coach = null;
-function startCoach() { if (!SET.activeBreaks || S.sleeping || S.base !== "pause" || coach || tour.on) return; coach = { i: 0, end: Date.now() + COACH[0].s * 1000, lastF: 0 }; coachShow(); }
+let coach = null, coachT = 0;
+function startCoach() {
+  if (S.base === "pause" && (Q.cur && Q.cur.kind === "recap" || open.card === "recap")) { clearTimeout(coachT); coachT = setTimeout(startCoach, 2000); return; }   // the recap is being read: the stretches wait
+  if (!SET.activeBreaks || S.sleeping || S.base !== "pause" || coach || tour.on) return; coach = { i: 0, end: Date.now() + COACH[0].s * 1000, lastF: 0 }; coachShow();
+}
 function coachShow() {
   const st = COACH[coach.i];
   say(st.t + " · " + st.s + " s", 0, { label: coach.i < COACH.length - 1 ? "Next" : "Done", run: coachNext });
@@ -1008,7 +1080,9 @@ api.onConvs((list) => {
   if (c && c.wf.r.v) { Q.cur = null; hideBubble("act"); }
 });
 setInterval(() => { if (CONVS.length) renderAgentsCard(CONVS); }, 30000);   // times move on, and an hour later they leave
-function setBarCard(name) { const go = () => setCard(name); if (open.bar && !barBusy) go(); else { openBar(); setTimeout(go, calm ? 60 : 750); } }
+function setBarCard(name, tries) { const go = () => setCard(name);
+  if (!open.bar && barBusy && (tries || 0) < 12) { setTimeout(() => setBarCard(name, (tries || 0) + 1), 150); return; }   // 0.9.6: the bar is still closing: a card never opens without it
+  if (open.bar && !barBusy) go(); else { openBar(); setTimeout(go, calm ? 60 : 750); } }
 
 /* ---------- Music: the bar's play/pause, whenever the user wants ---------- */
 let MUS = { linked: false, playing: false, busy: false };
@@ -1031,23 +1105,25 @@ async function toggleMusic() {
 api.onMusic(applyMusic);
 function agentSay(a) {
   const who = VS.who(a) + (a.project ? " · " + a.project : ""), topic = a.topic ? ": “" + a.topic + "”" : "", brand = brandOfKind(a.kind), key = "ag:" + a.id;
+  const inFocus = S.base === "focus", row = { aid: a.id, conv: a.conv, row: who + topic };
   const read = a.conv ? { label: "Open", run: () => api.convOpen(a.conv) } : null;
   if (a.state === "wait" && a.perm) {
     v.poke(); lastMotion = performance.now();
     const cv = CONVS.find((c) => c.id === a.conv), p = cv && cv.perm, w = p && p.what ? (p.what.length > 46 ? p.what.slice(0, 45) + "…" : p.what) : "";
     const asks = p ? (p.tool === "Bash" ? " wants to run " : " wants to use " + p.tool + (w ? " on " : "")) + (w ? "“" + w + "”" : "") : " " + a.msg;
     const answer = (ans) => async () => {                   // 0.8.5: answered from the bubble itself, the card is no longer needed
-      const c = CONVS.find((x) => x.id === a.conv), pid = c && c.perm && c.perm.id;
+      const c = CONVS.find((x) => x.id === a.conv), pid = p && p.id;                      // 0.9.6: the question written in this bubble, never the one that came after
       if (!pid) { setBarCard("agents"); return; }
       const ok = await api.permDecide(pid, ans).catch(() => false);
-      if (ok) { c.perm = null; c.state = "run"; renderAgentsCard(); say(ans === "allow" ? "Allowed. " + VS.who(a) + " goes on." : "Denied. " + VS.who(a) + " knows.", 2600, null, brand); }
+      if (ok) { if (c && c.perm && c.perm.id === pid) { c.perm = null; c.state = "run"; } renderAgentsCard(); say(ans === "allow" ? "Allowed. " + VS.who(a) + " goes on." : "Denied. " + VS.who(a) + " knows.", 2600, null, brand); }
       else say("That question is gone: answer it in " + (a.name || "Claude Code") + ".", 3200, null, brand);
     };
-    nsay("wait", key, who + asks + ".", 30000, { label: "Allow once", run: answer("allow") }, brand, "", { alt: { label: "Deny", run: answer("deny") }, aid: a.id });
+    nsay("wait", key, who + asks + ".", 30000, { label: "Allow once", run: answer("allow") }, brand, "", { alt: { label: "Deny", run: answer("deny") }, ...row });
   }
-  else if (a.state === "wait") { v.poke(); lastMotion = performance.now(); nsay("wait", key, who + " needs you" + topic + ".", 12000, read, brand, "", { aid: a.id }); }
-  else if (a.state === "done") nsay("done", key, who + (CHATS.has(a.kind) ? " replied" : " is done") + topic + (read ? "" : "."), read ? 12000 : 5000, read, brand, "done", { vd: a.work && a.work.r && !a.work.r.v ? a.work.r : null });
-  else if (a.state === "err") { v.poke(); const f = a.work && a.work.fix; nsay("err", key, (a.work && a.work.name ? "“" + a.work.name + "”" : who) + " failed" + topic + "." + (f ? " Last time: “" + f.text + "” (" + VS.fixBy(f) + ")." : ""), f ? 20000 : 7000, f ? { label: "See", run: () => api.openHub("agents") } : null, brand, "", { wf: a.work && a.work.id }); }
+  else if (a.state === "wait") { v.poke(); lastMotion = performance.now(); nsay("wait", key, who + " needs you" + topic + ".", 12000, read, brand, "", row); }
+  else if (a.state === "done") nsay("done", key, who + (CHATS.has(a.kind) ? " replied" : " is done") + topic + (read ? "" : "."), read ? 12000 : 5000, read, brand, "done", { ...row, vd: a.work && a.work.r && !a.work.r.v ? a.work.r : null });
+  else if (a.state === "idle") nsay("unk", key, who + " stopped without a result" + topic + ".", 9000, read, brand, "", row);
+  else if (a.state === "err") { if (!inFocus) v.poke(); const f = a.work && a.work.fix; nsay("err", key, (a.work && a.work.name ? "“" + a.work.name + "”" : who) + " failed" + topic + "." + (f ? " Last time: “" + f.text + "” (" + VS.fixBy(f) + ")." : ""), f ? 20000 : 7000, f ? { label: "See", run: () => api.openHub("agents") } : null, brand, "", { ...row, wf: a.work && a.work.id }); }
 }
 // what the person did with a result, from her bubble or her card
 async function sign(r, k) {
@@ -1177,7 +1253,7 @@ api.onMode((m) => {
   S.sleeping = m.sleep;
   root.hidden = m.sleep; dot.hidden = !m.sleep;
   running = !m.sleep; last = performance.now();
-  if (!m.sleep) { v.spawn(); lastMotion = performance.now(); setTimeout(() => say("I'm back.", 2000), 700); }
+  if (!m.sleep) { v.spawn(); lastMotion = performance.now(); setTimeout(() => say("I'm back.", 2000), 700); if (!R.seen && S.base !== "focus") setTimeout(() => { const k = recapOn() && RC.line(recapRows()); if (k) recapSay("Your focus ended meanwhile.", k); }, 3200); }
   apply();
 });
 function applySettings(s) {
@@ -1296,9 +1372,11 @@ api.onCommand((c) => {
   else if (c.type === "stopfocus") stopFocus();
   else if (c.type === "say") say(c.text, 7000);
   else if (c.type === "focusSync") {
-    S.base = c.mode; S.focusEnd = c.end; S.focusDur = c.dur; S.focusStart = c.end - c.dur; S.faitUntil = 0; S.chainN = 1; S.chainNext = false;
+    const was = S.base === "focus"; S.base = c.mode; S.focusEnd = c.end; S.focusDur = c.dur; S.focusStart = c.end - c.dur; S.faitUntil = 0; S.chainN = 1; S.chainNext = false;
     if (S.angry && c.mode !== "focus") calmDown(false);
+    if (!was && c.mode === "focus") { R.live = []; R.from = 0; recapStart(); }
     apply(); pushFocus();
+    if (was && c.mode !== "focus") { qRelease(); const kept = recapEnd(); if (kept) recapSay("Focus over.", kept); }   // ended from the phone
     if (c.remote && c.mode === "focus") say("Focus started on your phone. I'm on it.", 3400);
   }
   else if (c.type === "celebrate") celebrate();
@@ -1308,7 +1386,7 @@ api.onCommand((c) => {
   else if (c.type === "fixed") fixedSay(c.f);
   else if (c.type === "stuck") stuckSay(c.s, c.more);
   else if (c.type === "workSuggest") { const cv = CONVS.find((x) => x.id === c.id); nsay("nudge", "wf:" + c.id, "“" + String(c.title || "").slice(0, 60) + "” came back " + c.n + " times. Make it a workflow?", 15000, { label: "See it", run: () => api.openHub("workflows") }, cv ? brandOfKind(cv.src) : ""); }
-  else if (c.type === "mail") { v.poke(); lastMotion = performance.now(); const m = c.m || {}; nsay("mail", "mail", (c.more ? (c.more + 1) + " new emails. First, from " : "New email from ") + m.from + ": “" + m.subject + "”", 9000, m.url ? { label: "Open", run: () => api.mailOpen(m.url) } : { label: "See", run: () => api.openHub("mail") }, m.kind === "google" ? "gmail" : m.kind === "microsoft" || m.kind === "outlook" ? "outlook" : "mail"); }
+  else if (c.type === "mail") { if (S.base !== "focus") { v.poke(); lastMotion = performance.now(); } const m = c.m || {}; nsay("mail", "mail", (c.more ? (c.more + 1) + " new emails. First, from " : "New email from ") + m.from + ": “" + m.subject + "”", 9000, m.url ? { label: "Open", run: () => api.mailOpen(m.url) } : { label: "See", run: () => api.openHub("mail") }, m.kind === "google" ? "gmail" : m.kind === "microsoft" || m.kind === "outlook" ? "outlook" : "mail", "", { cnt: (c.more || 0) + 1, now: !!SET.mailInFocus }); }
   else if (c.type === "event") { const e = c.e || {}; v.poke(); lastMotion = performance.now(); nsay("event", "ev:" + (e.title || ""), (e.inMin ? "In " + e.inMin + " min: " : "Starting now: ") + e.title + (e.where && !/^https?:/.test(e.where) ? " · " + e.where : "") + (c.focus ? ". Wrap up your focus." : "."), e.inMin ? 12000 : 20000, e.join ? { label: "Join", run: () => api.mailOpen(e.join) } : { label: "See", run: () => api.openHub("mail") }, e.brand || "calendar"); }
   else if (c.type === "musiclinked") say("Got your " + c.name + " playlist. Play it from here.", 5000, null, c.id || (BR ? BR.id(c.name) : ""));
   else if (c.type === "caught") { v.poke(); lastMotion = performance.now(); say("I blocked " + c.name + ". Back to it.", 3500, null, BR ? BR.id(c.key) || BR.id(c.name) : ""); }
@@ -1434,11 +1512,13 @@ Object.assign(window.__orbomiTest, {
   bubble: () => ({ shown: !bub.classList.contains("out"), text: bub.querySelector(".txt").textContent, act: $("#bub-act").hidden ? "" : $("#bub-act").textContent }),
   bubbleAct: () => { const b = $("#bub-act"); if (b.hidden) return false; b.click(); return true; },
   /* 0.8.5 */
-  notify: (n) => { notify(Object.assign({ key: "", ms: 6000, action: null, brand: "", tone: "" }, n)); return { cur: Q.cur && Q.cur.kind, list: Q.list.map((x) => x.kind), held: Q.held.map((x) => x.kind) }; },
-  queue: () => ({ cur: Q.cur && Q.cur.kind, text: bub.querySelector(".txt").textContent, list: Q.list.map((x) => x.kind), held: Q.held.map((x) => x.kind), more: $("#bub-more").hidden ? "" : $("#bub-more").textContent, alt: $("#bub-alt").hidden ? "" : $("#bub-alt").textContent, ign: Object.assign({}, Q.ign), quiet: Object.assign({}, Q.quiet), shown: !bub.classList.contains("out") }),
+  notify: (n) => { notify(Object.assign({ key: "", ms: 6000, action: null, brand: "", tone: "" }, n)); return { cur: Q.cur && Q.cur.kind, list: Q.list.map((x) => x.kind), held: R.live.map((x) => x.kind) }; },
+  recap: () => ({ on: recapOn(), seen: R.seen, rows: recapRows().map((r) => ({ kind: r.kind, text: r.text, n: r.n, why: r.why, now: r.now, open: r.open })), line: RC.line(recapRows()), card: open.card }),
+  age: (ms) => { for (const x of [...R.live, ...R.items]) x.t -= ms; if (R.until) R.until -= ms; for (const x of [...Q.list, ...Q.held]) x.until -= ms; return true; },
+  queue: () => ({ cur: Q.cur && Q.cur.kind, text: bub.querySelector(".txt").textContent, list: Q.list.map((x) => x.kind), held: R.live.filter((x) => !RC.isThrough(x.kind)).concat(Q.held).map((x) => x.kind), more: $("#bub-more").hidden ? "" : $("#bub-more").textContent, alt: $("#bub-alt").hidden ? "" : $("#bub-alt").textContent, ign: Object.assign({}, Q.ign), quiet: Object.assign({}, Q.quiet), shown: !bub.classList.contains("out") }),
   more: () => { const b = $("#bub-more"); if (b.hidden) return false; b.click(); return true; },
   expire: () => { clearTimeout(bubTimer); hideBubble("time"); return Object.assign({}, Q.ign); },
-  qReset: () => { Q.list = []; Q.held = []; Q.cur = null; Q.ign = {}; Q.quiet = {}; saveIgn(); clearTimeout(Q.t); hideBubble(); return true; },
+  qReset: () => { Q.list = []; Q.held = []; R.live = []; R.items = []; R.until = 0; R.seen = true; Q.cur = null; Q.ign = {}; Q.quiet = {}; saveIgn(); clearTimeout(Q.t); hideBubble(); return true; },
   keys: () => { showKeys(); return [...bub.querySelectorAll(".kr")].map((b) => b.textContent); },
   keyPress: (k) => { document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })); return { keys: bub.classList.contains("keys") && !bub.classList.contains("out"), card: open.card, base: S.base, sleeping: S.sleeping }; },
   clickSim: async (n) => {              // n clicks on her body, as the real mouse does it

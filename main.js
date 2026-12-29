@@ -1046,7 +1046,8 @@ function agentNote(a) {
   const s = settings();
   if (!s.agentToast || a.quiet || !Notification.isSupported()) return false;
   if (!userAway()) return false;
-  const verb = a.state === "wait" ? "needs you" : a.state === "err" ? "failed" : CHAT_KINDS.has(a.kind) ? "replied" : "is done";
+  if (focusState.mode === "focus" && a.state !== "wait") return false;                    // 0.9.6: during a focus only a question interrupts, in Windows too; the rest is in the recap
+  const verb = a.state === "wait" ? "needs you" : a.state === "err" ? "failed" : a.state === "idle" ? "stopped" : CHAT_KINDS.has(a.kind) ? "replied" : "is done";
   const nb = /^\d+$/.test(a.tag || "") ? " " + a.tag : "";
   const n = new Notification({ title: a.name + nb + " " + verb + (a.project ? " · " + a.project : ""), body: a.topic || "", icon: logoFor(a.kind) });
   const k = a.conv || a.id, set = notes.get(k) || new Set();
@@ -1232,7 +1233,7 @@ function startAgents() {
       hubSend("agents", agentsStatus());
       if (tray) tray.setToolTip(badgeDesc());
       updateBadge();
-      if (changed && ["wait", "done", "err"].includes(changed.state) && !changed.quiet) {
+      if (changed && ["wait", "done", "err", "idle"].includes(changed.state) && !changed.quiet) {
         if (changed.state === "done" && !userAway() && lookingAt(changed)) { if (changed.conv) workSrv.opened(changed.conv); return; }   // 0.8.5: its planet is absorbed, without a word
         if (agentNote(changed)) return;
         if (settings().agentBubbles) cmd({ type: "agent", a: changed });
@@ -1715,7 +1716,7 @@ function startMail() {
 }
 function mailSrvNew(list) {
   if (!settings().mailAlerts) return;
-  if (focusState.mode === "focus" && !settings().mailInFocus) { heldMail.push(...list); return; }   // a focus is never broken by mail: told after
+  if (focusState.mode === "focus" && !settings().mailInFocus) { holdMail(list); return; }   // a focus is never broken by mail: told after
   mailGroup(list);
 }
 let mailGroupAt = 0, mailPend = [], mailPendT = null;
@@ -1726,22 +1727,25 @@ function mailGroup(list) {
   mailPend.push(...list);
   if (!mailPendT) mailPendT = setTimeout(() => {
     mailPendT = null; const l = mailPend; mailPend = []; mailGroupAt = Date.now();
-    if (settings().mailAlerts && l.length) { if (focusState.mode === "focus" && !settings().mailInFocus) heldMail.push(...l); else mailAlert(l); }
+    if (settings().mailAlerts && l.length) { if (focusState.mode === "focus" && !settings().mailInFocus) holdMail(l); else mailAlert(l); }
   }, Math.max(1000, mailGroupAt + gap - now));
 }
+// 0.9.6: it goes to the recap of the focus; the list is only kept for a Windows notification, if nobody is there when the focus ends
+function holdMail(list) { if (!list.length) return; heldMail.push(...list); if (settings().mailAlerts) mailCmd(list); }
+function mailCmd(list) { const m = list[0]; cmd({ type: "mail", m: { from: m.from, subject: m.subject, url: m.url === "olk:" || MAIL_OPEN.test(m.url || "") ? m.url : "", kind: m.kind }, more: list.length - 1 }); }
 function mailAlert(list) {
   if (!list.length) return;
-  const m = list[0], more = list.length - 1;
+  const m = list[0];
   if (mailHidden() && Notification.isSupported()) {
     const n = new Notification({ title: list.length > 1 ? list.length + " new emails" : "New email from " + m.from, body: list.length > 1 ? list.slice(0, 3).map((x) => x.from + ": " + x.subject).join("\n") : m.subject, icon: logoFor(m.kind === "google" ? "gmail" : m.kind === "microsoft" || m.kind === "outlook" ? "outlook" : "mail") });
     n.on("click", () => openHub("mail")); n.show(); return;
   }
-  cmd({ type: "mail", m: { from: m.from, subject: m.subject, url: m.url === "olk:" || MAIL_OPEN.test(m.url || "") ? m.url : "", kind: m.kind }, more });
+  mailCmd(list);
 }
 function flushHeldMail() {
   if (!heldMail.length) return;
   const list = heldMail; heldMail = [];
-  if (settings().mailAlerts) mailAlert(list);
+  if (settings().mailAlerts && mailHidden()) mailAlert(list);
 }
 function eventAlert(e) {
   const when = e.inMin ? "in " + e.inMin + " min" : "now";

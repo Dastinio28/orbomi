@@ -55,7 +55,7 @@ function rimMat(k){return new T.ShaderMaterial({uniforms:{c:{value:new T.Color(1
   vertexShader:"varying vec3 vN;varying vec3 vV;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}",
   fragmentShader:"uniform vec3 c;uniform float k;varying vec3 vN;varying vec3 vV;void main(){float f=pow(1.0-max(dot(vN,vV),0.0),2.3);gl_FragColor=vec4(c,f*k);}"});}
 /* Agent satellites (A1): a glossy ball in the agent's state colour, with its app's letter facing the camera */
-const SAT_COL={run:"#7C8CF0",wait:"#F2A93B",done:"#3FBF8F",err:"#E5534B",more:"#9EA4C8"};
+const SAT_COL={run:"#7C8CF0",wait:"#F2A93B",done:"#3FBF8F",err:"#E5534B",idle:"#B7BCD6",more:"#9EA4C8"};
 function agentLetter(a){const k=String(a.kind||"").toLowerCase();if(k==="claude")return"C";if(k==="codex")return"X";if(k==="chatgpt")return"G";if(k==="claudeai")return"C";if(k==="deepseek")return"D";if(k==="grok")return"K";const n=String(a.name||"").trim();return n?n[0].toUpperCase():"";}
 const letterTex={};
 function letterTexture(l){if(letterTex[l])return letterTex[l];const S=128,c=document.createElement("canvas");c.width=c.height=S;const x=c.getContext("2d");
@@ -286,11 +286,11 @@ class Orbomi{
   wave(){this.fidget("wave");}
   /* list = agents from main.js ({id,kind,name,state}) or bare states (tests). Finished agents that were on the ring dive into the core. */
   setAgents(list){
-    const OK={run:1,wait:1,done:1,err:1,more:1};
+    const OK={run:1,wait:1,done:1,err:1,idle:1,more:1};
     let items=(list||[]).map((a,i)=>typeof a==="string"?{id:"#"+i+":"+a,st:a,letter:"",anon:true}:(()=>{const br=agentBrand(a),num=/^\d+$/.test(a.tag||"")?a.tag:"",lt=agentLetter(a);return{id:String(a.id||a.conv||"#"+i),st:a.state,letter:br?"@"+br:num?lt||num:a.tag||lt,num:br||lt?num:"",n:+a.n||99};})()).filter(a=>OK[a.st]);
     /* eight planets at most, so each mark stays readable: the most urgent seven, and a grey "+N" for the rest (it opens the Agents card) */
     const ring=items.filter(a=>a.st!=="done"||a.anon);
-    if(ring.length>8){const U={wait:0,err:1,run:2,done:3};ring.sort((a,b)=>U[a.st]-U[b.st]||a.n-b.n);const rest=ring.length-7;
+    if(ring.length>8){const U={wait:0,err:1,run:2,idle:3,done:4};ring.sort((a,b)=>U[a.st]-U[b.st]||a.n-b.n);const rest=ring.length-7;
       items=items.filter(a=>a.st==="done"&&!a.anon).concat(ring.slice(0,7),[{id:"#more",st:"more",letter:"+"+rest,num:"",n:999}]);}
     const keep=new Set();
     items.forEach(a=>{

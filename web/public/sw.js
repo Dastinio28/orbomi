@@ -1,5 +1,5 @@
 /* Orbomi offline shell: network first, cache as fallback */
-const V = "orbomi-949445ea9f", SHELL = ["/","/hub.css","/states.js","/hub.js","/work-core.js","/hub-work.js","/hub-week.js","/hub-brief.js","/hub-people.js","/hub-company.js","/brands.js","/orbomi.js","/perf.js","/glass.js","/still.png","/three.min.js","/sync-core.js","/web.js","/vendor/qrcode.js","/logo.png","/favicon.png","/icon-192.png","/manifest.webmanifest"];
+const V = "orbomi-685db4d5df", SHELL = ["/","/hub.css","/states.js","/hub.js","/work-core.js","/hub-work.js","/hub-week.js","/hub-brief.js","/hub-people.js","/hub-company.js","/brands.js","/orbomi.js","/perf.js","/glass.js","/still.png","/three.min.js","/sync-core.js","/web.js","/vendor/qrcode.js","/logo.png","/favicon.png","/icon-192.png","/manifest.webmanifest"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {

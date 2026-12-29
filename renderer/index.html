@@ -40,6 +40,7 @@
         <button type="button" id="fstop" class="go stop"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1.5" fill="currentColor"/></svg><span id="fstop-l">Stop</span></button>
       </div>
     </div>
+    <button type="button" id="f-kept" class="soft" hidden></button>
   </section>
 
   <section id="card-agents" class="pane card closed" aria-label="AI agents">
@@ -49,6 +50,15 @@
       <button class="ico" type="button" id="ag-all" title="All agents and connections" aria-label="All agents and connections"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5.5h7v7M14.2 5.8L5.6 14.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </header>
     <ul id="ag-list"></ul>
+  </section>
+
+  <section id="card-recap" class="pane card closed" aria-label="What was kept during your focus">
+    <header class="c-head">
+      <div class="c-title"><b id="rc-title">While you focused</b><small id="rc-sub"></small></div>
+      <button type="button" class="soft" id="rc-clear">Clear</button>
+    </header>
+    <ul id="rc-list"></ul>
+    <p id="rc-foot">Finished means the turn ended, not that the result is right.</p>
   </section>
 
   <nav id="bar" class="closed" aria-label="Orbomi">
@@ -97,6 +107,7 @@
 <button id="dot" type="button" hidden title="Wake Orbomi" aria-label="Wake Orbomi"><i></i></button>
 <script src="brands.js"></script>
 <script src="states.js"></script>
+<script src="recap.js"></script>
 <script src="arc.js"></script>
 <script src="perf.js"></script>
 <script src="three.min.js"></script>

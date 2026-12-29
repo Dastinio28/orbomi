@@ -569,6 +569,7 @@ html.web .grid.home{grid-template-areas:"week now" "week today" "link link" "str
 .cv-view{margin:0;width:210px}
 .cv-view button{height:30px;font-size:12.5px}
 .board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:start}
+.board.five{grid-template-columns:repeat(5,minmax(0,1fr))}
 .bcol{min-width:0;display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:18px;background:rgba(var(--ink-rgb),.035);border:1px solid rgba(var(--ink-rgb),.05);min-height:132px}
 .bcol h3{margin:0 0 2px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--ink)}
 .bcol h3 em{margin-left:auto;font-style:normal;font-family:var(--f-num);font-weight:600;font-size:12px;color:var(--ink-3)}
@@ -639,7 +640,8 @@ html.web .grid.home{grid-template-areas:"week now" "week today" "link link" "str
 .sh-acts .btn{height:38px;font-size:13px}
 .sh-acts .btn svg{width:17px;height:17px}
 @media (max-width:1100px){.grid.agents{grid-template-columns:1fr;grid-template-areas:"board" "sheet" "conn"}}
-@media (max-width:860px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:1180px){.board.five{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:860px){.board,.board.five{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* 0.7.9: numbered planets, the same number on the board and the sheet */
 .cvc .sd.num{width:17px;height:17px;right:-6px;bottom:-6px;display:grid;place-items:center;color:#fff;font:800 9.5px/1 var(--f-display);text-shadow:0 1px 1px rgba(24,28,58,.35)}

@@ -13,7 +13,7 @@ const { execFile } = require("child_process");
 
 const PORTS = process.env.ORBOMI_AGENT_PORT ? [Number(process.env.ORBOMI_AGENT_PORT)] : [47821, 47822, 47823, 47824, 47825, 47826, 47827, 47828, 47829, 47830];
 const KEEP_DONE = 10 * 60000, KEEP_RUN = 3 * 3600000, MAX = 12;
-const CONV_MAX = 80, TURNS = 6, Q_MAX = 400, CONV_TTL = 3600000, HIST = 40, PERM_HOLD = 45000;   // a conversation unused for an hour leaves Orbomi
+const CONV_MAX = 80, TURNS = 6, Q_MAX = 400, CONV_TTL = 3600000, HIST = 40, PERM_HOLD = 45000, STALE = 15 * 60000;   // a conversation unused for an hour leaves Orbomi
 const CHAT_SITES = {
   chatgpt: { name: "ChatGPT", url: /^https:\/\/(chatgpt\.com|chat\.openai\.com)\/[\w/?=&.-]*$/, generic: /^(ChatGPT|New chat|Nouveau chat)$/i },
   claudeai: { name: "Claude", url: /^https:\/\/claude\.ai\/[\w/?=&.-]*$/, generic: /^(Claude|New chat|Nouveau chat)$/i },
@@ -98,7 +98,7 @@ function createAgents(opts) {
   const LETTER = (a) => { const k = String(a.kind || "").toLowerCase(); if (k === "claude") return "C"; if (k === "codex") return "X"; if (k === "chatgpt") return "G"; if (k === "claudeai") return "C"; if (k === "deepseek") return "D"; if (k === "grok") return "K"; const n = String(a.name || "").trim(); return n ? n[0].toUpperCase() : ""; };
   function list() {
     const now = Date.now();
-    for (const [k, a] of agents) if ((a.state === "done" || a.state === "err") && now - a.t > KEEP_DONE || now - a.t > KEEP_RUN) agents.delete(k);
+    for (const [k, a] of agents) if ((a.state === "done" || a.state === "err" || a.state === "idle") && now - a.t > KEEP_DONE || now - a.t > KEEP_RUN) agents.delete(k);
     const L = [...agents.values()].sort((a, b) => a.since - b.since).slice(-MAX), per = {};
     for (const a of L) per[a.kind] = (per[a.kind] || 0) + 1;
     return L.map((a) => ({ ...a, tag: per[a.kind] > 1 && a.n ? String(a.n) : LETTER(a), work: workOf(a.conv || a.id) }));
@@ -110,14 +110,15 @@ function createAgents(opts) {
     id = String(id).slice(0, 120);
     const now = Date.now(), prev = agents.get(id);
     if (patch.state === "end") { if (agents.delete(id)) opts.onChange(list(), null); return; }
-    const a = Object.assign(prev ? { ...prev } : { id, since: now, n: freeNumber() }, patch, { t: now });
+    const a = Object.assign(prev ? { ...prev } : { id, since: now, n: freeNumber() }, patch, { t: now }), again = !!patch.again;   // again: another question of the same agent
+    delete a.again;
     if (!a.n) a.n = freeNumber();
     a.st0 = !prev || prev.state !== a.state ? now : prev.st0 || prev.since;              // when this state began (the label on the ring)
     a.name = String(a.name || "Agent").slice(0, 40); a.project = String(a.project || "").slice(0, 60); a.msg = String(a.msg || "").slice(0, 160);
     a.topic = short(a.topic, 90);
     agents.set(id, a);
     while (agents.size > 40) agents.delete(agents.keys().next().value);
-    const L = list(), changed = !prev || prev.state !== a.state ? L.find((x) => x.id === id) || a : null;
+    const L = list(), changed = again || !prev || prev.state !== a.state ? L.find((x) => x.id === id) || a : null;
     opts.onChange(L, changed && patch.quiet ? Object.assign({}, changed, { quiet: true }) : changed);
   }
 
@@ -151,7 +152,18 @@ function createAgents(opts) {
   };
   function convList() { const old = Date.now() - CONV_TTL; return [...convs.values()].filter((c) => c.t > old).sort((a, b) => b.t - a.t).map(summary); }
   // an hour after it was last used, a conversation leaves: from the list, from the ring, and its notifications go (main)
+  // 0.9.6: a turn that says nothing for a quarter of an hour is not "working" any more, and not finished either: unknown.
+  // A question stays a question, and a command (orbomi run) says itself when it ends.
+  function stale() {
+    const old = Date.now() - STALE;
+    for (const c of convs.values()) if (c.state === "run" && c.t < old) {
+      setSt(c, "idle", Date.now()); c.msg = "no signal for 15 min";
+      convChanged(c, "idle");
+      if (agents.has(c.id)) upsert(c.id, { state: "idle", msg: c.msg, quiet: true });
+    }
+  }
   function expire() {
+    stale();
     const old = Date.now() - CONV_TTL, gone = [...convs.values()].filter((c) => c.t <= old).map((c) => c.id);
     if (!gone.length) return gone;
     for (const id of gone) { convs.delete(id); agents.delete(id); }
@@ -207,8 +219,10 @@ function createAgents(opts) {
      The hook (curl) waits at most PERM_HOLD for an answer. Nothing is sent back when the setting is off, when the user is
      at the agent's own window, when the question gets answered there, or on time-out: Claude Code then asks as usual.
      Never answered on its own. What is asked (a command, a file name) stays in memory, never on disk. */
-  const perms = new Map();                                       // conversation id -> { id, tool, what, t, res, timer, watch }
-  function permOf(cid) { const p = perms.get(cid); return p ? { id: p.id, tool: p.tool, what: p.what, t: p.t } : null; }
+  const perms = new Map();                                       // question id -> { id, cid, tool, what, t, msg, res, timer, watch }
+  // 0.9.6: a session can ask several things at once (its subagents work side by side): each question keeps its own place, the oldest first
+  const pending = (cid) => [...perms.values()].filter((p) => p.cid === cid);
+  function permOf(cid) { const L = pending(cid), p = L[0]; return p ? { id: p.id, tool: p.tool, what: p.what, t: p.t, more: L.length - 1 } : null; }
   function permWhat(b) {
     const i = b.tool_input && typeof b.tool_input === "object" ? b.tool_input : {};
     let what = "";
@@ -221,9 +235,9 @@ function createAgents(opts) {
     return { tool: String(b.tool_name || "a tool").replace(/^mcp__/, "").slice(0, 60), what: short(what, 160) };
   }
   // answer: "allow" | "deny" | null (nothing: Claude Code asks in its own window)
-  function permEnd(cid, answer) {
-    const p = perms.get(cid); if (!p) return false;
-    perms.delete(cid); clearTimeout(p.timer); clearInterval(p.watch);
+  function permEnd(p, answer) {
+    if (!p || !perms.delete(p.id)) return false;
+    clearTimeout(p.timer); clearInterval(p.watch);
     try {
       if (!p.res.writableEnded) {
         if (answer) {
@@ -233,57 +247,90 @@ function createAgents(opts) {
         } else { p.res.writeHead(204); p.res.end(); }
       }
     } catch (_) {}
-    if (opts.onPerm) opts.onPerm(cid, answer);
+    if (opts.onPerm) opts.onPerm(p.cid, answer);
     return true;
   }
-  // the same tool ran (answered in the terminal or the app), or the turn moved on: the question is gone
+  // one question is gone: the next one of the same session is asked in its turn
+  function permNext(cid) {
+    const p = pending(cid)[0], c = convs.get(cid); if (!p) return false;
+    if (c) { setSt(c, "wait", Date.now()); c.msg = p.msg; c.unread = true; convChanged(c, "wait"); }
+    upsert(cid, { name: "Claude Code", kind: "claude", project: p.project, conv: cid, state: "wait", msg: p.msg, topic: c && c.title, perm: true, again: true });
+    return true;
+  }
+  // the same tool ran (answered in the terminal or the app): that question is gone, the others stay.
+  // Without a tool (the turn ended, a new one began): all of them are.
   function permLetGo(cid, post) {
-    const p = perms.get(cid); if (!p) return;
-    if (post && (String(post.tool_name || "").replace(/^mcp__/, "") !== p.tool || permWhat(post).what !== p.what)) return;   // another tool of the same turn
-    permEnd(cid, null);
+    const L = pending(cid); if (!L.length) return;
+    const same = (p) => String(post.tool_name || "").replace(/^mcp__/, "") === p.tool && permWhat(post).what === p.what;
+    const gone = post ? L.filter(same).slice(0, 1) : L; if (!gone.length) return;
+    const first = gone.includes(L[0]);
+    for (const p of gone) permEnd(p, null);
+    if (first && permNext(cid)) return;
     const c = convs.get(cid); if (c) convChanged(c, "perm");
   }
   function permDecide(pid, answer) {
     if (answer !== "allow" && answer !== "deny") return false;
-    for (const [cid, p] of perms) if (p.id === pid) {
-      permEnd(cid, answer);
-      const c = convs.get(cid), at = Date.now();
-      if (c) { setSt(c, "run", at); c.msg = "working"; c.t = at; c.unread = false; convChanged(c, "run"); }
-      if (agents.has(cid)) upsert(cid, { state: "run", msg: "working", perm: false });
-      return true;
-    }
-    return false;
+    const p = perms.get(pid); if (!p) return false;
+    const cid = p.cid, c = convs.get(cid), at = Date.now();
+    permEnd(p, answer);
+    if (c) { c.ansAt = at; c.t = at; }
+    if (permNext(cid)) return true;
+    if (c) { setSt(c, "run", at); c.msg = "working"; c.unread = false; convChanged(c, "run"); }
+    if (agents.has(cid)) upsert(cid, { state: "run", msg: "working", perm: false });
+    return true;
   }
   function permRequest(b, res) {
     const sid = b.session_id || base(b.cwd) || "session", cid = "claude:" + sid, at = Date.now();
     if (!opts.permAsk || !opts.permAsk()) { res.writeHead(204); res.end(); return; }
-    permEnd(cid, null);                                                               // an older question of this session
+    const use = String(b.tool_use_id || "");
+    if (use) for (const q of pending(cid)) if (q.use === use) permEnd(q, null);          // the same question sent again takes its own place
     const { tool, what } = permWhat(b), project = base(b.cwd);
     const msg = tool === "Bash" && what ? "wants to run " + short(what, 70) : "wants to use " + tool + (what ? " on " + short(what, 50) : "");
-    const c = conv(cid, "claude", at, { project, cwd: b.cwd, sid, state: "wait", msg });
+    const p = { id: crypto.randomBytes(6).toString("hex"), cid, use, tool, what, msg, project, t: at, res }, first = !pending(cid).length;
+    const c = conv(cid, "claude", at, { project, cwd: b.cwd, sid, state: "wait", msg: first ? msg : undefined });
     c.unread = true;
     appTitle(c);
-    const p = { id: crypto.randomBytes(6).toString("hex"), tool, what, t: at, res };
-    const letGo = () => { if (perms.get(cid) === p) { permEnd(cid, null); convChanged(c, "perm"); } };
+    const letGo = () => { const was = pending(cid)[0] === p; if (!permEnd(p, null)) return; if (was && permNext(cid)) return; convChanged(c, "perm"); };
     p.timer = setTimeout(letGo, PERM_HOLD);
-    p.watch = setInterval(() => { if (opts.permAtAgent && opts.permAtAgent()) letGo(); }, 600);
+    // at the agent's own window, it asks there: every question of the session goes at once
+    p.watch = setInterval(() => { if (opts.permAtAgent && opts.permAtAgent()) permLetGo(cid, null); }, 600);
     res.on("close", letGo);                                                          // Claude Code stopped waiting
-    perms.set(cid, p);
+    perms.set(p.id, p);
     convChanged(c, "wait");
-    upsert(cid, { name: "Claude Code", kind: "claude", project, conv: cid, state: "wait", msg, topic: c.title, perm: true });
+    if (first) upsert(cid, { name: "Claude Code", kind: "claude", project, conv: cid, state: "wait", msg, topic: c.title, perm: true, again: true });
   }
 
   /* ---------- events ---------- */
+  // what a Claude Code notification really says: "permission", "input" (a question for the person), "idle" (it stopped) or null.
+  // A type we don't know is never taken for a question; older versions send no type, only the sentence.
+  function claudeAsks(type, m) {
+    if (type === "permission_prompt") return "permission";
+    if (type === "elicitation_dialog" || type === "elicitation_url_dialog" || type === "agent_needs_input") return "input";
+    if (type === "idle_prompt") return "idle";
+    if (type) return null;
+    return /waiting for your input/i.test(m) ? "idle" : /permission|approv/i.test(m) ? "permission" : null;
+  }
   async function fromClaude(b, at = Date.now(), tr = null, offline = false) {
     const ev = b.hook_event_name || "", sid = b.session_id || base(b.cwd) || "session", id = "claude:" + sid;
     const project = base(b.cwd), name = "Claude Code", ring = (patch) => { if (!offline) upsert(id, Object.assign({ name, kind: "claude", project, conv: id }, patch)); };
-    if (ev !== "Notification") permLetGo(id, ev === "PostToolUse" ? b : null);        // the question was answered elsewhere
+    const pid = String(b.prompt_id || ""), c0 = convs.get(id);                         // the turn it belongs to, when Claude Code says it
+    // 0.9.6: the end of an older turn, late: it changes nothing to the turn that runs now, nor to what it asks
+    if (ev === "Stop" && pid && c0 && (c0.oldPids || []).includes(pid)) return;
+    if (ev === "UserPromptSubmit" || ev === "Stop" || ev === "SessionEnd") permLetGo(id, null);   // the turn moved on: its questions are gone
+    else if (ev === "PostToolUse") permLetGo(id, b);                                    // answered elsewhere
     if (ev === "SessionEnd") { ring({ state: "end" }); const c = convs.get(id); if (c && c.state === "run") { setSt(c, "done", at); convChanged(c, "end"); } return; }
     if (ev === "Notification") {
-      const m = String(b.message || ""), c = convs.get(id);
-      const idle = b.notification_type === "idle_prompt" || /waiting for your input/i.test(m);
-      if (idle && (!c || c.state !== "run")) return;                                     // the turn already ended: nothing new
-      const msg = /permission/i.test(m) ? "needs your permission" : "is waiting for you";
+      const m = String(b.message || ""), c = c0, type = String(b.notification_type || "");
+      const said = claudeAsks(type, m);
+      if (!said) return;                                                                 // signed in, plugin, quota…: not a question, and never guessed to be one
+      if (said === "idle") {                                                             // it stopped, and no end was reported (interrupted, an error): unknown, not a decision
+        if (!c || c.state !== "run") return;
+        setSt(c, "idle", at); c.msg = "stopped, no result reported"; c.t = at; c.unread = true;
+        convChanged(c, "idle");
+        return ring({ state: "idle", msg: c.msg, topic: c.title });
+      }
+      if (said === "permission" && c && c.ansAt && at - c.ansAt < 3000) return;           // the echo of a question just answered from Orbomi
+      const msg = said === "permission" ? "needs your permission" : "is waiting for you";
       const cc = conv(id, "claude", at, { project, cwd: b.cwd, sid, state: "wait", msg });
       cc.unread = true;
       convChanged(cc, "wait");
@@ -302,6 +349,7 @@ function createAgents(opts) {
     }
     if (ev === "UserPromptSubmit") {
       const c = conv(id, "claude", at, { project, cwd: b.cwd, sid, state: "run", msg: "working" });
+      if (pid && c.pid !== pid) { if (c.pid) c.oldPids = (c.oldPids || []).concat(c.pid).slice(-8); c.pid = pid; }
       nameFrom(c, b.prompt);
       appTitle(c);
       startTurn(c, at);
@@ -315,6 +363,10 @@ function createAgents(opts) {
         startTurn(c, at);
         readTranscript(b.transcript_path).then((t) => { if (t && c) { if (t.title) c.title = short(t.title, 120); nameFrom(c, t.q); convChanged(c, "run"); } appTitle(c); });
       }
+      // 0.9.6: another tool of the same turn moves on while a question waits here: the question stays
+      if (c && pending(id).length) { const l = c.turns[c.turns.length - 1]; if (l && !l.t1 && ev === "PostToolUse") l.steps = (l.steps || 0) + 1; c.t = at; saveConvs(); return; }
+      // a tool call sent just before the end and received just after it doesn't start the turn again
+      if (c && c.state === "done" && ev === "PostToolUse" && at - c.t < 1500) return;
       if (c) {
         const wasWaiting = c.state !== "run";
         setSt(c, "run", at); c.msg = "working"; c.t = at;
@@ -404,11 +456,11 @@ function createAgents(opts) {
   }
   function fromEvent(b) {
     const st = String(b.state || "").toLowerCase();
-    const state = ["run", "wait", "done", "err", "end"].includes(st) ? st : st === "error" || st === "failed" ? "err" : st === "running" ? "run" : st === "waiting" ? "wait" : "run";
+    const state = ["run", "wait", "done", "err", "end"].includes(st) ? st : st === "error" || st === "failed" ? "err" : st === "running" ? "run" : st === "waiting" ? "wait" : st ? "idle" : "run";   // a state we don't know is said unknown
     const kind = String(b.kind || "run").slice(0, 20);
     const id = String(b.id || (kind + ":" + (b.agent || "task"))).slice(0, 120), title = b.agent || LABEL[kind] || "Command";
     if (opts.onWork && state !== "end") opts.onWork({ id, src: kind, project: base(b.project), title, state, t: Date.now(), agentOnly: true }, state);
-    upsert(id, { name: b.agent || LABEL[kind] || "Command", kind, project: base(b.project), state, msg: b.msg || b.title || (state === "done" ? "finished" : state === "err" ? "failed" : state === "wait" ? "is waiting for you" : "working") });
+    upsert(id, { name: b.agent || LABEL[kind] || "Command", kind, project: base(b.project), state, msg: b.msg || b.title || (state === "done" ? "finished" : state === "err" ? "failed" : state === "wait" ? "is waiting for you" : state === "idle" ? "unknown state" : "working") });
   }
 
   /* ---------- events kept by orbomi-hook.exe while Orbomi was closed ---------- */
@@ -518,7 +570,7 @@ function createAgents(opts) {
     if (opts.onConv) opts.onConv(convList(), null);
     return { ok: true, away };
   }
-  function stop() { for (const cid of [...perms.keys()]) permEnd(cid, null); try { if (server) server.close(); } catch (_) {} clearInterval(expTimer); cxRun(false); saveConvs(true); }
+  function stop() { for (const p of [...perms.values()]) permEnd(p, null); try { if (server) server.close(); } catch (_) {} clearInterval(expTimer); cxRun(false); saveConvs(true); }
 
   /* ---------- the hook program, copied next to orbomi.cmd so its path never changes with updates ---------- */
   const cliDir = () => process.env.ORBOMI_CLI_DIR || path.join(process.env.LOCALAPPDATA || os.homedir(), "Orbomi", "bin");
@@ -672,12 +724,12 @@ function createAgents(opts) {
       if (Number(r.archived) || /subagent|guardian/i.test(String(r.ts || "") + String(r.so || ""))) continue;
       const tr = cxTurn(r.rollout_path); if (!tr) continue;
       const id = "codex:" + String(r.id).slice(0, 80), prev = convs.get(id);
-      if (prev && prev.cxAt >= tr.at && prev.state === tr.state) continue;                // nothing new in this thread
+      if (prev && prev.cxAt >= tr.at && (prev.cxSt || prev.state) === tr.state) continue;                // nothing new in this thread
       const project = base(r.cwd), msg = tr.state === "run" ? "working" : tr.state === "wait" ? "needs your approval" : "finished";
       const c = conv(id, "codex", tr.at || Date.now(), { project, cwd: String(r.cwd || "").replace(/^\\\\\?\\/, ""), sid: String(r.id), state: tr.state, msg });
       const title = String(r.name || r.title || "").replace(/^[\s#>*-]+/, "");
       if (title && !/^files mentioned by the user/i.test(title)) c.title = short(title, 120);
-      c.cxAt = tr.at;
+      c.cxAt = tr.at; c.cxSt = tr.state;
       dropChatTwins(c);
       if (tr.state === "run") startTurn(c, tr.t0 || tr.at);
       else if (tr.state === "wait") c.unread = true;
@@ -776,10 +828,10 @@ function createAgents(opts) {
     extConnected: () => !!extSeen && Date.now() - extSeen < 20000,
     claudeStatus, connectClaude, disconnectClaude, codexStatus, connectCodex, disconnectCodex, cliStatus, installCli, installLogos,
     hookExe, convList, convGet, convView, convRemove, unread: () => [...convs.values()].filter((c) => c.unread).length,
-    permDecide, perms: () => [...perms.keys()].map((cid) => Object.assign({ conv: cid }, permOf(cid))),
+    permDecide, perms: () => [...perms.values()].map((p) => ({ conv: p.cid, id: p.id, tool: p.tool, what: p.what, t: p.t })),
     chat: fromChat,
     _twin: (t, at, st) => !!codexTwin(t, at || Date.now(), st || "run"),
-    _test: { fromClaude, fromCodex, fromEvent, fromChat, readInbox, token: () => token, hookExe, cxPoll, expire, codexDb, ttl: CONV_TTL }
+    _test: { fromClaude, fromCodex, fromEvent, fromChat, readInbox, token: () => token, hookExe, cxPoll, expire, codexDb, ttl: CONV_TTL, stale: STALE, conv: (id) => convs.get(id), claudeAsks }
   };
 }
 
