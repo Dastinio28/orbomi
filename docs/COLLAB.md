@@ -16,6 +16,7 @@ Update this file in your first and last commit of each task (see `AGENTS.md`). O
 
 | Date | Who | Topic | PR |
 |---|---|---|---|
+| 2026-12-29 | Dastan | 0.9.6: a focus keeps what is not a decision and gives it back as a recap, each line with its reason (`renderer/recap.js`, in memory only, one hour). Agent signals are no longer guessed: new state Unknown. Several permission questions of one session each keep their place | dastan/focus-recap |
 | 2026-12-29 | Dastan | 0.9.5: release of the seven workflow branches (#9 to #15). The views of the leadership stay off (`LIVE` false in `company.js`) | dastan/release-0.9.5 |
 | 2026-12-29 | Dastan | Workflows, 7 of 7: a person's month, four facts over 30 days that unfold to their lists, and the context the person writes. Same page for the person and those they answer to; nobody is scored, sorted or compared | dastan/person-facts |
 | 2026-12-29 | Dastan | Workflows, 6 of 7: the Today page of the leadership says the morning in three sentences from fixed templates, each one unfolds to its signed results | dastan/morning-brief |

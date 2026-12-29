@@ -34,6 +34,7 @@ Working with AI agents creates a new kind of context switching: you start a long
 - Privacy by design: only titles, states and timestamps are kept, and they are dropped after an hour.
 
 **Focus**
+- During a focus, only a question from an agent, an imminent calendar event or something you just opened gets through. Finished turns, failures and mail are kept and given back as a **recap** when it ends, each line with its reason (`renderer/recap.js`, in memory only, for an hour).
 - Focus timer, today's list, weekly review heatmap (`review.js`).
 - Distraction detection from the foreground window title via Win32 FFI (`native.js`, koffi); titles never leave the PC.
 - Per-app Windows toast notifications muted during a focus and restored afterwards (`quiet.js`).

@@ -39,6 +39,7 @@ A Windows desktop focus companion built with Electron: an animated 3D mascot (th
 | `renderer/orbomi.js` | The 3D mascot (model, rings, orbiting planets) |
 | `renderer/app.js` | Mascot window logic (radial menu, bubbles, focus timer) |
 | `renderer/arc.js` | Radial menu geometry |
+| `renderer/recap.js` | The recap of a focus: what was kept, what came through, why. Pure rules, in memory only |
 | `perf.js`, `renderer/perf.js` | Performance levels: 0 full, 1 light, 2 lighter (hardware rule + measured image cost, setting `perf`) |
 | `renderer/glass.js` | The mascot's glass, pre-rendered (made by `tools/bake-glass.js`, never by hand) |
 | `renderer/hub.*` | The hub window (tasks, agents board, inbox, settings) |
@@ -62,6 +63,8 @@ node tools/work-test.js    # workflows, without the app
 node tools/work-ui-test.js # workflows in the real app, real clicks (Playwright, see tools/app-rig.js)
 node tools/verdict-ui-test.js # checked, fixed, tossed: her bubble, the board, the keyboard, a restart
 node tools/lastfix-ui-test.js # what fixed it: fails, works again, fails again
+node tools/recap-test.js   # what agents really say, questions side by side, the rules of the recap
+node tools/recap-ui-test.js # a focus and its recap in the real app, real clicks
 node tools/core-test.js    # the sentences of the morning and the four facts, as pure rules
 node tools/week-test.js    # the week's commitments, without the app
 node tools/week-ui-test.js # the same with real clicks

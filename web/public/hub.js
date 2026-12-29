@@ -931,7 +931,8 @@ function cardEl(c) {
 }
 function renderBoard(items) {
   const box = $("#cv-board"); box.textContent = "";
-  for (const g of BOARD) {
+  const has = items.some((c) => c.state === "idle"); box.classList.toggle("five", has);          // the fifth column only when it holds someone
+  for (const g of has ? ["wait", "run", "idle", "done", "err"] : BOARD) {
     const L = items.filter((c) => VS.group(c.state) === g).sort((a, b) => b.t - a.t);
     const col = document.createElement("section"); col.className = "bcol st-" + g;
     col.innerHTML = '<h3>' + VS.ico(g) + "<span></span><em>" + L.length + "</em></h3>";
