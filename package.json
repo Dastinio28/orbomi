@@ -33,6 +33,7 @@
       "quiet.js",
       "perf.js",
       "agents.js",
+      "work.js",
       "desktop.js",
       "mail.js",
       "oauth.json",

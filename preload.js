@@ -80,6 +80,14 @@ contextBridge.exposeInMainWorld("orbomi", {
   convViewed: (id) => send("conv:viewed", id),
   convRemove: (id) => send("conv:remove", id),
   openConv: (id) => send("conv:show", id),
+  /* workflows: what the person does with AI again and again (work.js) */
+  onWork: (cb) => on("work", cb),
+  workGet: () => ipcRenderer.invoke("work:get"),
+  workCreate: (d) => ipcRenderer.invoke("work:create", d),
+  workDecline: (id) => ipcRenderer.invoke("work:decline", id),
+  workUpdate: (id, d) => ipcRenderer.invoke("work:update", id, d),
+  workRemove: (id) => ipcRenderer.invoke("work:remove", id),
+  workDetach: (id) => ipcRenderer.invoke("work:detach", id),
   /* 0.8.3: mail and calendars */
   onMail: (cb) => on("mail", cb),
   mailView: () => ipcRenderer.invoke("mail:view"),

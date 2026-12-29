@@ -1,0 +1,208 @@
+"use strict";
+/* The AI workflows a person runs, spotted from what they already do. Kept in workflows.json, on this PC only.
+   What goes in the file: the name the person gave, the tool, the folder, who answers for it, who checks it, counters and times.
+   What never goes in: what was asked or answered, and the titles of conversations. To see that a request came back, each
+   title is reduced to short fingerprints of its words (salted, cut to 6 characters): two titles can be compared, not read back.
+   Conversations still leave Orbomi an hour after they were last used (agents.js). */
+const fs = require("fs"), path = require("path"), crypto = require("crypto");
+
+const DAY = 864e5, SEEN_DAYS = 30, KEEP_DAYS = 62, TIMES = 3, SAME_RUN = 12 * 3600000;
+const MAX_WF = 60, MAX_SEEN = 800, MAX_RES = 4000;
+
+/* ---------- comparing titles ---------- */
+// words that don't say what the request is about: articles, dates, numbers (a weekly report keeps the same words each week)
+const SKIP = new Set(("a an the of for to in on at by with from and or my our your his her its this that these those is are be do please can you me we us new "
+  + "le la les un une des du de et ou a au aux pour par avec dans sur sous mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs ce cet cette ces est sont stp svp "
+  + "monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun lundi mardi mercredi jeudi vendredi samedi dimanche "
+  + "january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec "
+  + "janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre today tomorrow yesterday demain hier week semaine month mois st nd rd th").split(" "));
+const stem = (w) => (w.length > 4 && /ies$/.test(w) ? w.slice(0, -3) + "y" : w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w);
+function words(title) {
+  const t = String(title || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ");
+  return [...new Set(t.split(" ").filter((w) => w.length > 1 && !/\d/.test(w) && !SKIP.has(w)).map(stem))].slice(0, 14);
+}
+// close enough to be the same request: two words in common at least, and most of the longer title
+function alike(a, b) {
+  if (!a || !b || !a.length || !b.length) return false;
+  const B = new Set(b), n = a.filter((x) => B.has(x)).length;
+  if (a.length === 1 || b.length === 1) return a.length === b.length && n === 1;
+  return n >= 2 && n / Math.max(a.length, b.length) >= 0.6;
+}
+
+const cut = (s, n) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, n);
+
+function createWork(opts) {
+  const now = opts.now || Date.now, log = opts.log || (() => {}), changed = opts.onChange || (() => {});
+  const file = () => path.join(opts.dir, "workflows.json");
+  let D = null, timer = null;
+  const live = new Map();                    // conversation id -> what is known of it right now (in memory: its title is never written)
+  const told = new Set();                    // suggestions already said once by her bubble
+
+  /* ---------- the file ---------- */
+  const fresh = () => ({ v: 1, salt: crypto.randomBytes(12).toString("hex"), workflows: [], seen: [], no: [], results: [], owner: "" });
+  function load() {
+    let raw = ""; try { raw = fs.readFileSync(file(), "utf8"); } catch (_) { D = fresh(); return; }
+    try {
+      const j = JSON.parse(raw); if (!j || typeof j !== "object" || !/^[a-f0-9]{24}$/.test(j.salt)) throw new Error("shape");
+      D = Object.assign(fresh(), j);
+      for (const k of ["workflows", "seen", "no", "results"]) if (!Array.isArray(D[k])) D[k] = [];
+    } catch (e) { try { fs.renameSync(file(), file() + ".damaged"); } catch (_) {} log("workflows unreadable, kept aside"); D = fresh(); }
+    trim();
+  }
+  function write() {
+    clearTimeout(timer); timer = null;
+    try { fs.mkdirSync(opts.dir, { recursive: true }); const tmp = file() + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(D)); fs.renameSync(tmp, file()); } catch (e) { log("workflows " + e.message); }
+  }
+  // changed(true): what is shown next to the conversations changed too (agents.js sends them itself after an event)
+  function save(ev) { if (!timer) timer = setTimeout(write, 500); if (ev !== "load") changed(!ev); }
+  function trim() {
+    const t = now();
+    D.seen = D.seen.filter((s) => s.t > t - SEEN_DAYS * DAY).slice(-MAX_SEEN);
+    D.results = D.results.filter((r) => (r.t || r.t0) > t - KEEP_DAYS * DAY).slice(-MAX_RES);
+    D.no = D.no.slice(-120);
+  }
+
+  /* ---------- fingerprints ---------- */
+  const mark = (s, n) => crypto.createHmac("sha256", D.salt).update(String(s)).digest("hex").slice(0, n);
+  const prints = (title) => words(title).map((w) => mark(w, 6));
+  const convMark = (id) => mark("c:" + id, 12);
+  const dayOf = (t) => { const d = new Date(t); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); };
+  // a one-word title says too little, except a command's name (`orbomi run deploy`)
+  const usable = (L) => L.p.length > 1 || (L.p.length === 1 && (L.solo || words(L.title)[0].length > 7));
+
+  /* ---------- matching ---------- */
+  const byId = (id) => D.workflows.find((w) => w.id === id) || null;
+  const same = (a, L) => a.src === L.src && a.project === L.project && alike(a.p, L.p);
+  function match(L) {
+    if (!L.p.length) return null;
+    return D.workflows.find((w) => w.src === L.src && w.project === L.project && !(w.out || []).includes(L.h) && w.ps.some((p) => alike(p, L.p))) || null;
+  }
+  function recall(L) {                       // its workflow, or the suggestion it deserves
+    const w = L.w && byId(L.w) ? byId(L.w) : match(L);
+    L.w = w ? w.id : null; L.sug = null;
+    if (w || !usable(L) || D.workflows.length >= MAX_WF) return;
+    if (D.no.some((n) => same(n, L)) || D.workflows.some((x) => x.src === L.src && x.project === L.project && x.ps.some((p) => alike(p, L.p)))) return;   // refused, or taken out of a workflow by hand
+    const g = D.seen.filter((s) => same(s, L)), n = new Set(g.map((s) => s.c)).size;
+    if (n >= TIMES) L.sug = { n, first: Math.min(...g.map((s) => s.t)) };
+  }
+  const recallAll = () => { for (const L of live.values()) recall(L); };
+
+  /* ---------- a result: one run of a workflow, from the request to what is done with it ---------- */
+  const lastOf = (L) => { for (let i = D.results.length - 1; i >= 0; i--) if (D.results[i].c === L.h && D.results[i].w === L.w) return D.results[i]; return null; };
+  function result(L, st, at) {
+    if (!L.w) return null;
+    let r = lastOf(L);
+    if (r && at - (r.t || r.t0) > SAME_RUN) r = null;
+    if (!r) { r = { id: crypto.randomBytes(6).toString("hex"), w: L.w, c: L.h, t0: at, t: 0, st: "run" }; if (L.solo) r.solo = 1; D.results.push(r); }
+    if (st === "left") { if (!r.t) D.results.splice(D.results.indexOf(r), 1); else r.st = "done"; return r; }
+    r.st = st;
+    if (st === "done" || st === "err") r.t = Math.max(at, r.t0);
+    return r;
+  }
+
+  /* ---------- what agents.js reports ----------
+     c: a conversation, or a command without one (solo). ev: load, run, wait, done, seen, err, title, end */
+  function touch(c, ev) {
+    if (!D || !c || !c.id || !ev) return;
+    const at = c.t || now(), solo = !!c.agentOnly, was = live.get(c.id);
+    const L = was || { id: c.id, solo };
+    L.src = String(c.src || ""); L.project = String(c.project || "").slice(0, 60); L.title = String(c.title || ""); L.at = at;
+    // a command gets a new id at each run: a day counts once, or three test runs in a row would look like a habit
+    L.h = convMark(solo ? L.src + "|" + L.project + "|" + L.title + "|" + dayOf(at) : c.id);
+    L.p = prints(L.title); L.st = c.state || "";
+    live.set(c.id, L);
+    if (live.size > 200) live.delete(live.keys().next().value);
+    const end = ev === "done" || ev === "seen" || ev === "err";
+    const s = D.seen.find((x) => x.c === L.h && x.src === L.src);
+    if (s) { if (L.p.length) s.p = L.p; if (end) s.t = Math.max(s.t, at); }
+    else if (end && usable(L)) { D.seen.push({ c: L.h, src: L.src, project: L.project, t: at, p: L.p }); if (D.seen.length > MAX_SEEN) trim(); }
+    const w0 = L.w; recall(L);
+    if (L.w) {
+      if (ev === "run" || ev === "wait") result(L, "run", at);
+      else if (end) result(L, ev === "err" ? "err" : "done", at);
+      else if (ev === "end") result(L, "left", at);
+      else if (!w0 && (L.st === "done" || L.st === "run")) result(L, L.st, at);      // recognised late: its title came after the answer
+    }
+    save(ev);
+    if (L.sug && end && !told.has(L.p.join()) && opts.onSuggest) { told.add(L.p.join()); opts.onSuggest({ id: c.id, n: L.sug.n, title: L.title }); }
+  }
+  function forget(ids) { for (const id of ids) live.delete(id); }
+  // a new chat gets its address after its first answer: the same conversation under another id, not a second one
+  function rename(from, to) {
+    const L = live.get(from); if (!L || live.has(to)) return;
+    const h = convMark(to);
+    for (const x of D.seen) if (x.c === L.h) x.c = h;
+    for (const x of D.results) if (x.c === L.h) x.c = h;
+    for (const w of D.workflows) if (w.out) w.out = w.out.map((x) => (x === L.h ? h : x));
+    live.delete(from); L.id = to; L.h = h; live.set(to, L);
+  }
+
+  /* ---------- what the windows show next to a conversation ---------- */
+  function of(id) {
+    const L = live.get(id); if (!L) return null;
+    const w = L.w && byId(L.w);
+    if (w) return { id: w.id, name: w.name };
+    return L.sug ? { sug: L.sug.n } : null;
+  }
+
+  /* ---------- the person's choices ---------- */
+  function create(d) {
+    const L = d && live.get(d.conv); if (!L) return { ok: false, error: "This conversation has left. Wait for the next one." };
+    if (L.w) return { ok: false, error: "It already belongs to “" + byId(L.w).name + "”." };
+    if (D.workflows.length >= MAX_WF) return { ok: false, error: "That's " + MAX_WF + " workflows already. Remove one first." };
+    const name = cut(d.name, 60); if (!name) return { ok: false, error: "Give it a name." };
+    const owner = cut(d.owner, 40), p = L.p.length ? L.p : prints(name);
+    const w = { id: crypto.randomBytes(6).toString("hex"), name, src: L.src, project: L.project, produces: cut(d.produces, 80), owner, checkedBy: cut(d.checkedBy, 40) || owner, created: now(), ps: [p], out: [] };
+    if (L.solo) w.solo = 1;
+    // the titles that made it a habit may differ a little from this one: all of them lead to it from now on
+    for (const s of D.seen) if (same(s, L) && !w.ps.some((x) => x.join() === s.p.join()) && w.ps.length < 8) w.ps.push(s.p);
+    D.workflows.push(w); if (owner) D.owner = owner;
+    D.no = D.no.filter((n) => !same(n, L));
+    recallAll();
+    for (const X of live.values()) if (X.w === w.id && !lastOf(X) && (X.st === "done" || X.st === "err" || X.st === "run")) result(X, X.st, X.at);
+    save(); return { ok: true, id: w.id };
+  }
+  function decline(id) {
+    const L = live.get(id); if (!L) return false;
+    D.no.push({ src: L.src, project: L.project, p: L.p }); recallAll(); save(); return true;
+  }
+  function update(id, d) {
+    const w = byId(id); if (!w || !d) return { ok: false };
+    if ("name" in d) { const n = cut(d.name, 60); if (!n) return { ok: false, error: "Give it a name." }; w.name = n; }
+    if ("produces" in d) w.produces = cut(d.produces, 80);
+    if ("owner" in d) { w.owner = cut(d.owner, 40); if (w.owner) D.owner = w.owner; }
+    if ("checkedBy" in d) w.checkedBy = cut(d.checkedBy, 40);
+    save(); return { ok: true };
+  }
+  function remove(id) {
+    const w = byId(id); if (!w) return false;
+    for (const p of w.ps) D.no.push({ src: w.src, project: w.project, p });            // it was removed on purpose: never proposed again
+    D.workflows = D.workflows.filter((x) => x !== w); D.results = D.results.filter((r) => r.w !== id);
+    recallAll(); save(); return true;
+  }
+  // "not this one": the conversation was taken for a workflow by mistake
+  function detach(conv) {
+    const L = live.get(conv), w = L && L.w && byId(L.w); if (!w) return false;
+    w.out = (w.out || []).concat(L.h).slice(-60);
+    D.results = D.results.filter((r) => !(r.c === L.h && r.w === w.id));
+    L.w = null; recall(L); L.sug = null; save(); return true;
+  }
+
+  /* ---------- the Workflows page ---------- */
+  function view() {
+    const t = now(), from = t - SEEN_DAYS * DAY;
+    return {
+      owner: D.owner || "",
+      list: D.workflows.map((w) => {
+        const R = D.results.filter((r) => r.w === w.id && (r.t || r.t0) > from), ended = R.filter((r) => r.t);
+        return { id: w.id, name: w.name, src: w.src, project: w.project, produces: w.produces, owner: w.owner, checkedBy: w.checkedBy, created: w.created, solo: !!w.solo,
+          runs: ended.length, running: R.some((r) => r.st === "run"), last: ended.length ? Math.max(...ended.map((r) => r.t)) : 0,
+          results: ended.sort((a, b) => b.t - a.t).slice(0, 40).map((r) => ({ id: r.id, t: r.t, st: r.st })) };
+      }).sort((a, b) => (b.last || b.created) - (a.last || a.created))
+    };
+  }
+
+  load();
+  return { touch, forget, rename, of, create, decline, update, remove, detach, view, flush: () => { if (timer) write(); }, _data: () => D };
+}
+module.exports = { createWork, words, alike };

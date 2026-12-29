@@ -260,10 +260,11 @@
       <div class="grid agents">
         <article class="pane cv-pane" id="cv-pane">
           <header class="p-head">
-            <h2>Conversations</h2>
-            <div class="seg cv-view" role="radiogroup" aria-label="Show as"><button type="button" role="radio" data-cvv="board" aria-checked="true">Board</button><button type="button" role="radio" data-cvv="projects" aria-checked="false">By project</button></div>
+            <h2 id="cv-h">Conversations</h2>
+            <div class="seg cv-view" role="radiogroup" aria-label="Show as"><button type="button" role="radio" data-cvv="board" aria-checked="true">Board</button><button type="button" role="radio" data-cvv="projects" aria-checked="false">By project</button><button type="button" role="radio" data-cvv="workflows" aria-checked="false">Workflows</button></div>
             <button type="button" class="link" id="cv-readall" hidden>Mark all as viewed</button>
           </header>
+          <div class="wf-sug" id="wf-sug" role="status" hidden></div>
           <div class="cv-filter" role="group" aria-label="Show">
             <button type="button" class="chip on" data-cvf="all">All</button>
             <button type="button" class="chip" data-cvf="claude">Claude Code</button>
@@ -272,6 +273,7 @@
           </div>
           <div class="board" id="cv-board"></div>
           <div class="projects" id="cv-projects" hidden></div>
+          <div class="wfs" id="cv-wfs" hidden></div>
         </article>
         <article class="pane cv-sheet" id="cv-sheet" aria-live="polite"></article>
         <div class="stack">
@@ -661,6 +663,21 @@
     <footer class="wrap-foot"><p class="fine">Done tasks leave the list.</p><button type="button" class="btn ghost" id="wrap-cancel">Not now</button><button type="button" class="btn primary" id="wrap-go">Good night</button></footer>
   </div>
 </div>
+<div class="wrap-ov" id="wf-new" hidden>
+  <form class="wrap-card wf-card" role="dialog" aria-modal="true" aria-labelledby="wf-t" autocomplete="off">
+    <p class="date" id="wf-from"></p>
+    <h2 id="wf-t">Make it a workflow</h2>
+    <p class="lede">Name it once. The next runs find their place on their own.</p>
+    <div class="wf-form">
+      <label for="wf-name">Name</label><input id="wf-name" maxlength="60" required>
+      <label for="wf-out">What it produces</label><input id="wf-out" maxlength="80" placeholder="A report, a reply, a page">
+      <label for="wf-owner">Who answers for it</label><input id="wf-owner" maxlength="40" placeholder="Your name">
+      <label for="wf-check">Who checks the result</label><input id="wf-check" maxlength="40" placeholder="The same person">
+    </div>
+    <p class="fine err" id="wf-err" role="alert"></p>
+    <footer class="wrap-foot"><p class="fine" id="wf-keep">Only this name and counters are kept, on this PC.</p><button type="button" class="btn ghost" id="wf-cancel">Cancel</button><button type="submit" class="btn primary" id="wf-go">Create</button></footer>
+  </form>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="vendor/qrcode.js"></script>
 <script src="sync-core.js"></script>
@@ -672,5 +689,6 @@
 <script src="states.js"></script>
 <script src="web.js"></script>
 <script src="hub.js"></script>
+<script src="hub-work.js"></script>
 </body>
 </html>

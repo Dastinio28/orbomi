@@ -22,6 +22,7 @@ A Windows desktop focus companion built with Electron: an animated 3D mascot (th
 | `main.js` | Electron main process: windows (mascot, hub, splash, gate), tray, store, IPC, auto-update, self-test |
 | `preload.js` | Safe bridge between main and renderer (`contextBridge`) |
 | `agents.js` | Local HTTP server 127.0.0.1:47821-47830, token-protected: Claude Code hooks, Codex notify, extension `/ext/*` |
+| `work.js`, `renderer/hub-work.js` | The person's AI workflows: spotted on the third similar request (fingerprints of the title's words, never the title), named once, kept in `workflows.json` on this PC |
 | `integrations.js` | Todoist, GitHub, Linear, Notion, Jira (tokens encrypted with `safeStorage`) |
 | `mail.js` | Gmail OAuth, IMAP, iCal calendars |
 | `native.js`, `desktop.js` | Windows-native helpers (UI Automation, ChatGPT/Claude desktop apps, Outlook) |
@@ -51,6 +52,8 @@ npm run selftest          # self-test with demo data (ORBOMI_SELFTEST=1)
 node tools/clip-check.js  # 3D accessories stay outside the shell
 node tools/ext-test.js    # browser extension tests
 node tools/integrations-test.js
+node tools/work-test.js    # workflows, without the app
+node tools/work-ui-test.js # workflows in the real app, real clicks (Playwright, see tools/app-rig.js)
 ```
 
 Windows only. To test without touching your real data, set `ORBOMI_USERDATA` to a temporary folder.

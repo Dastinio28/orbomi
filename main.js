@@ -11,6 +11,7 @@ mark("main");
 const VSync = require("./renderer/sync-core.js");
 const Quiet = require("./quiet.js"), Media = require("./media.js"), Team = require("./team.js"), Review = require("./review.js");
 const { createAgents } = require("./agents.js");
+const { createWork } = require("./work.js");
 const { createDesktop } = require("./desktop.js");
 const { createMail } = require("./mail.js");
 const Perf = require("./perf.js");
@@ -940,7 +941,7 @@ ipcMain.handle("hub:load", () => ({
   settings: settings(), focusMin: store.focusMin || 25, tasks: store.tasks || [], stats: statsView(), focus: focusState,
   awake: !sleeping, autostart: autostart(), version: VERSION, welcome: hubWelcome, askTeam: teamUnasked(), view: hubView, sync: syncInfo(), update: updateState,
   mode: store.mode || null, team: teamInfo(), join: pendingJoin, agents: agentsStatus(), keys: { keys: settings().keys, errors: keyErrors },
-  convs: agentSrv ? agentSrv.convList() : [], convOpen: takeConvOpen(),
+  convs: agentSrv ? agentSrv.convList() : [], convOpen: takeConvOpen(), work: workView(),
   quietCatalog: Quiet.CATALOG.map((c) => ({ id: c.id, name: c.name })), music: Media.UI, musicState: musicView(),
   integrations: integrationsView(), mail: mailSrv ? mailSrv.view() : null, perf: perfView(), review: reviewView(), itManaged: IT_MANAGED, day: dayView(), slot: slotView()
 }));
@@ -1123,12 +1124,34 @@ async function openConversation(id) {
   return false;
 }
 let lastOpened = null;
+/* The person's AI workflows (work.js): spotted from the conversations agents.js reports, kept on this PC */
+let workSrv = null;
+const workView = () => { startWork(); return workSrv.view(); };
+function startWork() {
+  if (workSrv) return;
+  workSrv = createWork({
+    dir: app.getPath("userData"), log: (m) => updLog("work: " + m),
+    onChange: (convs) => { hubSend("work", workView()); if (convs && agentSrv) { const l = agentSrv.convList(); hubSend("convs", l); if (win && !win.isDestroyed()) win.webContents.send("convs", l); } },
+    onSuggest: (s) => { if (settings().agentBubbles) setTimeout(() => cmd({ type: "workSuggest", id: s.id, n: s.n, title: s.title }), 1500); }
+  });
+}
+const workDo = (f) => (_e, ...a) => { try { return workSrv ? f(...a) : null; } catch (e) { updLog("work: " + e.message); return null; } };
+const str = (x) => (typeof x === "string" ? x : "");
+ipcMain.handle("work:get", workDo(() => workView()));
+ipcMain.handle("work:create", workDo((d) => workSrv.create(d && typeof d === "object" ? d : {})));
+ipcMain.handle("work:decline", workDo((id) => workSrv.decline(str(id))));
+ipcMain.handle("work:update", workDo((id, d) => workSrv.update(str(id), d && typeof d === "object" ? d : {})));
+ipcMain.handle("work:remove", workDo((id) => workSrv.remove(str(id))));
+ipcMain.handle("work:detach", workDo((id) => workSrv.detach(str(id))));
+
 function startAgents() {
+  startWork();
   agentSrv = createAgents({
     dir: app.getPath("userData"),
     hookSrc: fs.existsSync(hookSrc()) ? hookSrc() : null,
     logoSrc: LOGOS(),
-    onExpire: (ids) => dropNotes(ids),                                               // an hour unused: its notifications go too
+    onWork: (c, ev) => workSrv.touch(c, ev), onWorkRename: (a, b) => workSrv.rename(a, b), workOf: (id) => workSrv.of(id),
+    onExpire: (ids) => { dropNotes(ids); workSrv.forget(ids); },                                               // an hour unused: its notifications go too
     claudeTitle: (sid) => claudeDesktopSession(sid).then((r) => (r && r.title) || null).catch(() => null),
     log: (m) => updLog("agents: " + m),
     // a permission question waits for an answer in Orbomi, unless the user is at the agent's own window (it asks there)
@@ -1161,6 +1184,7 @@ function startAgents() {
     },
     envChanged: () => { try { return (NATIVE || require("./native.js").native).envChanged(); } catch (_) { return false; } }
   });
+  hubSend("work", workView());
   agentSrv.start().then((r) => {
     if (!r.ok) updLog("agents: server not started");
     setTimeout(startDesk, LOGIN ? 20000 : 2500);
@@ -1875,6 +1899,7 @@ app.on("second-instance", (_e, argv) => { if (!handleArgv(argv)) openHub(); }); 
 app.on("will-quit", () => {
   if ((store.quietMuted || []).length) { Quiet.restoreSync(store.quietMuted); store.quietMuted = []; try { fs.writeFileSync(storeFile(), JSON.stringify(store, null, 2)); } catch (_) {} }
   if (agentSrv) agentSrv.stop();
+  if (workSrv) workSrv.flush();
   if (deskSrv) deskSrv.stop();
   if (mailSrv) mailSrv.stop();
   globalShortcut.unregisterAll();

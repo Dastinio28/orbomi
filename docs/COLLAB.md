@@ -6,7 +6,7 @@ Update this file in your first and last commit of each task (see `AGENTS.md`). O
 
 | Branch | Who | Topic | Files touched |
 |---|---|---|---|
-| | | | |
+| dastan/workflows-spotted | Dastan | Workflows, 1 of 7: a request that comes back a third time becomes a workflow in one click (Agents page, Workflows tab). The next branches build on this one, in order: result-verdicts, last-fix, company-accounts, week-commitments, morning-brief, person-facts | `work.js`, `agents.js`, `main.js`, `preload.js`, `renderer/hub.*`, `renderer/hub-work.js`, `renderer/app.js` |
 
 ## Ideas / to do
 
