@@ -45,7 +45,7 @@ function createWork(opts) {
   const told = new Set();                    // suggestions already said once by her bubble
 
   /* ---------- the file ---------- */
-  const fresh = () => ({ v: 1, salt: crypto.randomBytes(12).toString("hex"), workflows: [], seen: [], no: [], results: [], commits: [], owner: "" });
+  const fresh = () => ({ v: 1, salt: crypto.randomBytes(12).toString("hex"), workflows: [], seen: [], no: [], results: [], commits: [], owner: "", ctx: null });
   function load() {
     if (opts.memory) { D = fresh(); return; }
     let raw = ""; try { raw = fs.readFileSync(file(), "utf8"); } catch (_) { D = fresh(); return; }
@@ -195,6 +195,8 @@ function createWork(opts) {
   function settle(id) { const c = commitOf(id); let n = 0; for (const s of (c && c.said) || []) if (s.ask && !s.ok) { s.ok = today(); n++; } if (n) save(); return !!n; }
   // without a number of results, the person checks it off
   function finish(id, on) { const c = commitOf(id); if (!c || c.dropped || c.n) return false; if (on) c.done = today(); else delete c.done; save(); return true; }
+  // what the person wants to be known when their month is read: their words, shown as they are
+  function context(text) { const s = cut(text, 400); D.ctx = s ? { text: s, d: today() } : null; save(); return true; }
   // written today: a slip, it goes. Older: it was promised, it stays written as dropped
   function drop(id) {
     const c = commitOf(id); if (!c || !Core.open(c)) return false;
@@ -296,12 +298,12 @@ function createWork(opts) {
   }
 
   /* ---------- what a member of a company shares (company.js): the names of their workflows, what they did with each result,
-     and when, their commitments and what they wrote when they were stuck. Nothing else is in it: no tool, no folder, no title of
+     and when, their commitments, what they wrote when they were stuck and the context they give to their month. Nothing else is in it: no tool, no folder, no title of
      a conversation, not even the results they have not signed ---------- */
   function share() {
     const t = now(), from = t - KEEP_DAYS * DAY;
     return { v: 1, t, wf: D.workflows.map((w) => ({ id: w.id, name: w.name })), res: D.results.filter((r) => r.v && r.t > from && byId(r.w)).slice(-3000).map((r) => ({ w: r.w, t: r.t, v: r.v, vt: r.vt, ...(r.k ? { k: r.k } : {}) })),
-      com: D.commits.map(({ id, title, n, due0, due, created, done, dropped, said }) => ({ id, title, n, due0, due, created, ...(done ? { done } : {}), ...(dropped ? { dropped } : {}), said: said.map((s) => ({ ...s })) })) };
+      com: D.commits.map(({ id, title, n, due0, due, created, done, dropped, said }) => ({ id, title, n, due0, due, created, ...(done ? { done } : {}), ...(dropped ? { dropped } : {}), said: said.map((s) => ({ ...s })) })), ...(D.ctx ? { ctx: { ...D.ctx } } : {}) };
   }
 
   /* ---------- the Workflows page ---------- */
@@ -314,7 +316,7 @@ function createWork(opts) {
     const t = now(), from = t - SEEN_DAYS * DAY;
     const line = (r) => ({ id: r.id, w: r.w, t: r.t, st: r.st, open: !!r.open, v: r.v || "", vt: r.vt || 0, sign: toSign(r) && !r.v && r.t > t - SIGN_DAYS * DAY });
     return {
-      owner: D.owner || "", today: today(), commits: week(),
+      owner: D.owner || "", today: today(), commits: week(), ctx: D.ctx || null,
       todo: D.results.filter((r) => toSign(r) && !r.v && r.t > t - SIGN_DAYS * DAY && byId(r.w)).sort((a, b) => b.t - a.t).slice(0, 40).map((r) => ({ ...line(r), name: byId(r.w).name, src: byId(r.w).src })),
       list: D.workflows.map((w) => {
         const R = D.results.filter((r) => r.w === w.id && (r.t || r.t0) > from), ended = R.filter((r) => r.t);
@@ -326,6 +328,6 @@ function createWork(opts) {
   }
 
   load();
-  return { touch, forget, rename, of, opened, openedResult, verdict, refOf, fix, skipFix, create, decline, update, remove, detach, view, share, commit, stuck, settle, finish, drop, flush: () => { if (timer) write(); }, _data: () => D };
+  return { touch, forget, rename, of, opened, openedResult, verdict, refOf, fix, skipFix, create, decline, update, remove, detach, view, share, commit, stuck, settle, finish, drop, context, flush: () => { if (timer) write(); }, _data: () => D };
 }
 module.exports = { createWork, words, alike };

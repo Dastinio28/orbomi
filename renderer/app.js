@@ -1047,7 +1047,7 @@ function agentSay(a) {
   }
   else if (a.state === "wait") { v.poke(); lastMotion = performance.now(); nsay("wait", key, who + " needs you" + topic + ".", 12000, read, brand, "", { aid: a.id }); }
   else if (a.state === "done") nsay("done", key, who + (CHATS.has(a.kind) ? " replied" : " is done") + topic + (read ? "" : "."), read ? 12000 : 5000, read, brand, "done", { vd: a.work && a.work.r && !a.work.r.v ? a.work.r : null });
-  else if (a.state === "err") { v.poke(); const f = a.work && a.work.fix; nsay("err", key, (a.work && a.work.name ? "“" + a.work.name + "”" : who) + " failed" + topic + "." + (f ? " Last time: “" + f.text + "” (" + VS.fixBy(f) + ")." : ""), f ? 20000 : 7000, f ? { label: "See", run: () => api.openHub("agents") } : null, brand); }
+  else if (a.state === "err") { v.poke(); const f = a.work && a.work.fix; nsay("err", key, (a.work && a.work.name ? "“" + a.work.name + "”" : who) + " failed" + topic + "." + (f ? " Last time: “" + f.text + "” (" + VS.fixBy(f) + ")." : ""), f ? 20000 : 7000, f ? { label: "See", run: () => api.openHub("agents") } : null, brand, "", { wf: a.work && a.work.id }); }
 }
 // what the person did with a result, from her bubble or her card
 async function sign(r, k) {
@@ -1057,6 +1057,7 @@ async function sign(r, k) {
 }
 // a workflow that failed works again: one line for the next time, asked once
 function fixedSay(f) {
+  Q.list = Q.list.filter((x) => !(x.kind === "err" && x.wf === f.id));                      // it works again: a failure still waiting to be said is old news
   nsay("fixed", "fx:" + f.id, "“" + (f.name.length > 40 ? f.name.slice(0, 39) + "…" : f.name) + "” works again, after " + VS.span(f.down) + ". What fixed it?", 40000, null, brandOfKind(f.src), "",
     { fix: f.id, alt: { label: "Skip", run: () => api.workSkipFix(f.id) } });
 }

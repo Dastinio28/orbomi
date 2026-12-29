@@ -21,7 +21,7 @@ const OUT = process.argv[2] ? path.resolve(process.argv[2]) : rig.out("orbomi-la
   await A.mascot.fill("#bub-fix input", "Renewed the hosting API key"); await A.mascot.press("#bub-fix input", "Enter"); const w = await until(async () => { const x = await W(); return x.fix ? x : null; });
   check("kept from her bubble, with Enter", w && w.fix.text === "Renewed the hosting API key" && !w.ask, w && JSON.stringify(w.fix)); check("the question left the sheet", (await A.hub.locator(".wf-ask").count()) === 0);
 
-  await cmd("err"); b = await bubble(/failed/); check("it fails again: her bubble gives the line, who and how long", /“Deploy the shop” failed.*Last time: “Renewed the hosting API key” \(you, \d+ \w+, down /.test(b), b); await A.shot("3-bubble-failed", A.mascot);
+  await cmd("err"); b = await bubble(/failed.*Last time/); check("it fails again: her bubble gives the line, who and how long", /“Deploy the shop” failed.*Last time: “Renewed the hosting API key” \(you, \d+ \w+, down /.test(b), b); await A.shot("3-bubble-failed", A.mascot);
   await A.hub.click('[data-cvv="board"]'); await sleep(300); const card = await A.hub.textContent(".bcol.st-err .wf-fix"); check("not under the older failure, already repaired", (await A.hub.locator(".bcol.st-err .cvc").count()) === 2 && (await A.hub.locator(".bcol.st-err .wf-fix").count()) === 1); check("on the card, in Failed", /Last time: “Renewed the hosting API key”you, \d+ \w+, down /.test(card), card); await A.shot("4-board");
   check("on her Agents card", /Renewed the hosting API key/.test(await A.mascot.textContent("#ag-list .cv-fix")));
 

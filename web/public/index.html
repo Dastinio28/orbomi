@@ -598,13 +598,39 @@
         <article class="pane">
           <header class="p-head"><h2>Who sees what</h2></header>
           <ul class="plain">
-            <li><b>Your manager and the leadership:</b> the names of your workflows, what you did with each result (checked, fixed, tossed) and when, your commitments and what you write when you're stuck.</li>
+            <li><b>Your manager and the leadership:</b> the names of your workflows, what you did with each result (checked, fixed, tossed) and when, your commitments, what you write when you're stuck and the context you give to your month.</li>
             <li><b>You:</b> all they see about you, in the same words, at the same place.</li>
             <li><b>Nobody:</b> what you ask an AI or what it answers, the titles of your conversations, your screen, your sites, your active time.</li>
             <li>No score, no ranking, no comparison between people. No AI judges anyone.</li>
           </ul>
           <details class="co-raw"><summary>See exactly what leaves this PC</summary><pre id="co-raw" tabindex="0"></pre></details>
         </article>
+      </div>
+    </section>
+
+    <!-- A PERSON'S MONTH -->
+    <section class="view desk-only" data-view="people" aria-labelledby="pp-title">
+      <header class="v-head">
+        <h1 id="pp-title">My month</h1>
+        <p class="lede" id="pp-lede"></p>
+      </header>
+      <div class="pp" id="pp">
+        <nav class="pp-names" id="pp-names" aria-label="People, by name"></nav>
+        <div class="stack">
+          <article class="pane" id="pp-ctx" aria-labelledby="pp-ctx-t">
+            <header class="p-head"><h2 id="pp-ctx-t">Context</h2><span class="fine" id="pp-ctx-d"></span></header>
+            <p class="pp-said" id="pp-ctx-x"></p>
+            <form id="pp-ctx-f" hidden><textarea id="pp-ctx-i" maxlength="400" rows="3" aria-label="Context" placeholder="What should be known when this month is read? Days off, a harder file, a change of plan."></textarea><div class="pp-go"><span class="fine" id="pp-ctx-r"></span><button type="submit" class="btn primary">Save</button></div></form>
+          </article>
+          <article class="pane" aria-labelledby="pp-f-t">
+            <header class="p-head"><h2 id="pp-f-t">Last 30 days</h2><span class="fine" id="pp-span"></span></header>
+            <div id="pp-facts"></div>
+          </article>
+          <article class="pane" id="pp-now" aria-labelledby="pp-n-t">
+            <header class="p-head"><h2 id="pp-n-t">Under way</h2></header>
+            <div class="bf-list" id="pp-line"></div>
+          </article>
+        </div>
       </div>
     </section>
 
@@ -750,6 +776,7 @@
 <script src="hub-work.js"></script>
 <script src="hub-week.js"></script>
 <script src="hub-brief.js"></script>
+<script src="hub-people.js"></script>
 <script src="hub-company.js"></script>
 </body>
 </html>

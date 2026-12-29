@@ -24,6 +24,7 @@ function line(s, work, today) {
   b.append(el("p", "fine", facts.filter(Boolean).join(", ")));
   for (const x of s.c.said || []) { const p = el("p", "cm-said", "“" + x.text + "” "); p.append(el("small", "", K.dateWord(x.d, today) + (x.to !== x.from ? ", moved from " + K.dateWord(x.from, today) + " to " + K.dateWord(x.to, today) : "") + (x.ask ? (x.ok ? ", settled " + K.dateWord(x.ok, today) : ", waiting for a decision") : ""))); b.append(p); }
   b.append(s.results.length ? results(s.results, work) : el("p", "fine", "No result signed yet.")); d.append(b);
+  if (H.people && H.view() !== "people") { const go = el("button", "link", s.uid === (H.me() || {}).uid ? "Your month" : s.name + "'s month"); go.type = "button"; go.addEventListener("click", () => H.people.open(s.uid)); b.append(go); }
   return d;
 }
 const put = (box, S, today) => { box.textContent = ""; for (const s of S) box.append(line(s, (L.find((p) => p.uid === s.uid) || {}).work, today)); };
@@ -52,6 +53,6 @@ function paint() {
 const take = (x) => { if (Array.isArray(x)) { L = x; paint(); if (H.people) H.people.paint(L); } };
 api.onPeople(take); api.companyPeople().then(take).catch(() => {});
 setInterval(() => paint(), 15 * 60000);                                       // "tomorrow" becomes "today" at midnight
-H.brief = { paint, results, when, list: () => L };
+H.brief = { paint, results, line, when, list: () => L };
 Object.assign(window.__hubTest, { brief: () => ({ title: $("#bf-t").textContent, shown: !$("#bf").hidden, top: Array.from(document.querySelectorAll("#bf-list .bf-x")).map((x) => x.textContent), good: $("#bf-good").textContent, more: $("#bf-more").hidden ? 0 : document.querySelectorAll("#bf-more .bf-s").length }) });
 })();

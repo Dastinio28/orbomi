@@ -20,6 +20,14 @@ const OUT = process.argv[2] ? path.resolve(process.argv[2]) : rig.out("orbomi-de
     check("eight workflows", new Set(all.flatMap((m) => m.work.wf.map((w) => w.name))).size === 8); }
   await A.hub.fill("#co-who", "Someone"); await A.hub.click("#co-inv button"); check("an invitation leads nowhere here", /^demo-/.test(await until(() => A.hub.inputValue("#co-made-c"))));
 
+  /* ---- a person's month: the same page on both sides ---- */
+  const pp = (X) => X.hub.evaluate(() => window.__hubTest.people()); await A.go("people"); let P = await pp(A); check("people by name, without a figure", P.names.length === 12 && P.names.map((s) => s.replace(" (you)", "")).join() === names.join() && !/\d/.test(P.names.join()));
+  check("nothing sorts, exports or ranks", !(await A.hub.evaluate(() => /sort|rank|export|score|top \d|best|average/i.test(document.querySelector('[data-view="people"]').textContent + [...document.querySelectorAll('[data-view="people"] button,[data-view="people"] select')].map((b) => b.textContent + (b.title || "")).join())))); await A.hub.locator("#pp-names button", { hasText: "Nadia Karim" }).click(); await sleep(150); P = await pp(A);
+  check("four facts, each with the month before", P.facts.length === 4 && P.facts.every((f) => /the month before$/.test(f)), P.facts.join(" | ")); check("the context she wrote", /holiday backlog/.test(P.ctx));
+  await B.go("people"); const mine = await pp(B); check("she sees the same page, to the letter", mine.all === P.all && mine.title === "My month" && mine.ctx === P.ctx && !(await B.hub.isVisible("#pp-names"))); check("her tab says My month", (await B.hub.locator("#subnav [data-sub=people]").textContent()) === "My month"); await B.shot("month-employee");
+  { const n = (k) => +parseInt(P.facts[["read", "fixed", "kept", "ahead"].indexOf(k)].split(" | ")[1], 10) || 0; check("counted by hand from each list", P.rows.read.length === n("read") && P.rows.fixed.length === n("fixed") && P.rows.kept.filter((x) => x === "Kept").length === n("kept") && P.rows.read.filter((x) => x === "Fixed").length === n("fixed"), Object.values(P.rows).map((x) => x.length).join()); }
+  await A.hub.locator('.pp-f[data-key="kept"] summary').click(); await sleep(200); check("nothing too wide", (await A.wide()) <= 0 && (await B.wide()) <= 0); await A.shot("month-ceo"); await dark(A, true); await A.shot("month-dark"); await dark(A, false);
+
   /* ---- the employee's own workflows, as in the real app ---- */
   await B.go("agents"); await sleep(300); await B.shot("agents-employee"); await B.hub.click('[data-cvv="workflows"]'); await sleep(300); await B.shot("workflows-employee");
   check("her two workflows, two results to sign", (await B.hub.locator("#cv-wfs .wfr").count()) === 2 && (await B.hub.locator(".wf-todo li").count()) === 2);

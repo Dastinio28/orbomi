@@ -96,6 +96,7 @@ contextBridge.exposeInMainWorld("orbomi", {
   workStuck: (id, d) => ipcRenderer.invoke("work:stuck", id, d),
   workSettle: (id) => ipcRenderer.invoke("work:settle", id),
   workFinish: (id, on) => ipcRenderer.invoke("work:finish", id, on),
+  workContext: (t) => ipcRenderer.invoke("work:context", t),
   workDrop: (id) => ipcRenderer.invoke("work:drop", id),
   /* a company: named accounts, three roles, what each person shares (company.js) */
   onCompany: (cb) => on("company", cb),
