@@ -28,7 +28,7 @@ const T = checker(), check = T.check;
   check("an employee invites nobody", !(await nadia.invite({ name: "X", role: "leadership" })).ok);
 
   /* ---- who reads whose work ---- */
-  const W = (n) => ({ v: 1, t: Date.now(), wf: [{ id: "a", name: n }], res: [{ w: "a", t: 1, v: "ok", vt: 2 }] });
+  const W = (n) => ({ v: 1, t: Date.now(), wf: [{ id: "a", name: n }], res: [{ w: "a", t: 1, v: "ok", vt: 2 }], com: [] });
   check("each one shares their own work", (await Promise.all([ceo.push(W("c")), ines.push(W("i")), nadia.push(W("n")), tom.push(W("t"))])).every(Boolean), nadia.logs.join());
   const got = async (c) => Object.values(await c.pull()).map((w) => w.wf[0].name).sort().join("");
   check("the leadership reads everyone", (await got(ceo)) === "int"); check("a manager reads the people who answer to them", (await got(ines)) === "n"); check("an employee reads nobody", (await got(nadia)) === "" && nadia.view().mine.length === 1);

@@ -26,6 +26,7 @@ const OUT = process.argv[2] ? path.resolve(process.argv[2]) : rig.out("orbomi-de
   { const li = B.hub.locator(".wf-todo li", { hasText: "Support answers" }); await li.locator(".btn", { hasText: "Open" }).click(); await until(async () => (await li.locator('.vd-b[data-v="ok"]:not(:disabled)').count()) === 1); await li.locator('.vd-b[data-v="ok"]').click(); check("signed in the demo as in the real app, nothing opened", (await until(async () => (await B.hub.locator(".wf-todo li").count()) === 1)) === true && !(await B.opened()).length); }
   await B.hub.click('[data-cvv="board"]'); await B.hub.evaluate(() => { for (const c of window.OrbomiHub.convs()) window.orbomi.convRemove(c.id); }); await until(() => B.hub.evaluate(() => !window.OrbomiHub.convs().length)); await sleep(300);
   check("no conversation left: the workflows stay one click away", await B.hub.isVisible('[data-cvv="workflows"]')); await B.shot("agents-none"); await B.hub.click('[data-cvv="workflows"]'); await sleep(200); check("and open", (await B.hub.locator("#cv-wfs .wfr").count()) === 2);
+  await B.go("tasks"); await sleep(200); check("her two commitments", (await B.hub.locator("#cm-list li[data-id] b").allTextContents()).join() === "Client onboarding pack,Support answers, holiday backlog"); await B.shot("week-employee"); check("nothing too wide", (await B.wide()) <= 0);
   // MORE
 
   check("no error in the pages", !A.errors.length && !B.errors.length, A.errors.concat(B.errors).join(" | "));

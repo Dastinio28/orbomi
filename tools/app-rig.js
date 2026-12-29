@@ -44,7 +44,9 @@ async function start({ out, name = "app", port = 47897, store = {}, env = {}, ar
     store: () => JSON.parse(fs.readFileSync(file, "utf8")),
     work: () => JSON.parse(fs.readFileSync(path.join(data, "workflows.json"), "utf8")),
     opened: () => app.evaluate(() => global.__opened),
-    shot: async (n, w = hub) => { const f = path.join(out, n + ".png"); await w.screenshot({ path: f }).catch((e) => console.log("      no picture " + n + ": " + e.message)); return f; },
+    shot: async (n, w = hub) => { const f = path.join(out, n + ".png"); for (let i = 0; i < 3; i++) {                                                                  // a window behind another one is not painted: bring it back, try again
+      try { await w.screenshot({ path: f, timeout: 4000 }); return f; } catch (e) { if (i === 2) console.log("      no picture " + n + ": " + e.message.split("\n")[0]); await app.evaluate(({ BrowserWindow }) => { const h = BrowserWindow.getAllWindows().find((x) => /hub\.html/.test(x.webContents.getURL())); if (h) { h.showInactive(); h.moveTop(); h.webContents.invalidate(); } }).catch(() => {}); await sleep(300); }
+    } return f; },
     go: async (v) => { await hub.evaluate((x) => window.__hubTest.go(x), v); await sleep(450); },
     // where the mouse goes, is it really this element?
     free: (sel) => hub.evaluate((s) => { const b = document.querySelector(s); if (!b) return false; const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && !!e && (e === b || b.contains(e)); }, sel),

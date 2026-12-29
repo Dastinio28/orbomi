@@ -1514,6 +1514,7 @@ function openWrap() {
     }
     li.append(b, seg); ul.append(li);
   });
+  if (window.OrbomiHub.week) window.OrbomiHub.week.wrap($("#wrap-week"));
   $("#wrap").hidden = false; react("fait", 1200); say(left.length ? "Here's your day." : "What a day.");
   setTimeout(() => { const f = $("#wrap-list button") || $("#wrap-go"); if (f) f.focus(); }, 60);
 }

@@ -51,7 +51,7 @@ const SAID = { ok: "Checked. Noted.", fix: "Fixed by you. Noted.", toss: "Tossed
 async function pick(r, v) {
   const a = await api.workVerdict(r.id, v).catch(() => null);
   if (!a || !a.ok) return toast((a && a.error) || "That didn't work. Try again.");
-  toast(SAID[v]);
+  toast(a.k ? VS.verdict[v] + ". " + (a.k.done && a.k.n ? "“" + a.k.title + "” is done: " + a.k.made + " of " + a.k.n + "." : a.k.n ? a.k.made + " of " + a.k.n + " on “" + a.k.title + "”." : "It counts for “" + a.k.title + "”.") : SAID[v]);
 }
 const row = (r) => VS.verdictRow(r, (v) => pick(r, v));
 const signs = (c) => !!(c && c.wf && c.wf.r && !c.agentOnly && VS.group(c.state) === "done");
