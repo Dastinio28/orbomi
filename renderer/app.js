@@ -520,7 +520,7 @@ function hideBubble(why) {
    Words from outside (agents, mail, calendar, offers) wait their turn by urgency: an agent that needs you, a meeting soon,
    the end of a focus, an agent done, a mail. During a focus only the first two get through; the rest wait for its end.
    "+N" shows the next one. A kind left unanswered five times in a row goes quiet: counted, summed up at most once an hour. */
-const PRIO = { wait: 5, event: 4, verdict: 4, fixed: 3, err: 3, focusEnd: 3, focusInfo: 3, done: 2, away: 2, wrap: 2, mail: 1, slot: 1, nudge: 1, summary: 0 };
+const PRIO = { wait: 5, event: 4, verdict: 4, fixed: 3, stuck: 3, err: 3, focusEnd: 3, focusInfo: 3, done: 2, away: 2, wrap: 2, mail: 1, slot: 1, nudge: 1, summary: 0 };
 const HUSHABLE = ["mail", "event", "done", "focusEnd", "slot", "away", "nudge"];
 const HUSH_SAY = { mail: "new mail", event: "event reminders", done: "finished agents", focusEnd: "end-of-session offers", slot: "best-slot offers", away: "while-you-were-away news", nudge: "nudges" };
 const QUIET_W = { mail: ["email", "emails"], event: ["reminder", "reminders"], done: ["agent finished", "agents finished"], focusEnd: ["session ended", "sessions ended"], slot: ["slot offer", "slot offers"], away: ["away note", "away notes"], nudge: ["nudge", "nudges"] };
@@ -1068,6 +1068,11 @@ function fixedSay(f) {
     const r = await api.workFix(f.dataset.w, i.value).catch(() => null); hideBubble("act"); if (api.blurMe) api.blurMe();
     say(r && r.ok ? "Kept for the next time." : (r && r.error) || "That didn't work. Try again.", 2600);
   }); }
+// someone in the company needs a decision to go on (a line they wrote themselves)
+function stuckSay(s, more) {
+  v.poke(); const short = (x, n) => (x.length > n ? x.slice(0, n - 1) + "…" : x);
+  nsay("stuck", "sk:" + s.t, s.name + " needs a decision on “" + short(s.title, 40) + "”: “" + short(s.text, 90) + "”" + (more ? " And " + more + " more." : ""), 30000, { label: "See", run: () => api.openHub("home") });
+}
 function verdictSay(r) {
   v.poke();
   nsay("verdict", "vd:" + r.id, "“" + (r.name.length > 44 ? r.name.slice(0, 43) + "…" : r.name) + "”: what did you do with it?", 180000, null, brandOfKind(r.src), "", { vd: { id: r.id, open: true, v: "" } });
@@ -1300,6 +1305,7 @@ api.onCommand((c) => {
   else if (c.type === "away") awaySay(c);
   else if (c.type === "verdict") verdictSay(c.r);
   else if (c.type === "fixed") fixedSay(c.f);
+  else if (c.type === "stuck") stuckSay(c.s, c.more);
   else if (c.type === "workSuggest") { const cv = CONVS.find((x) => x.id === c.id); nsay("nudge", "wf:" + c.id, "“" + String(c.title || "").slice(0, 60) + "” came back " + c.n + " times. Make it a workflow?", 15000, { label: "See it", run: () => api.openHub("workflows") }, cv ? brandOfKind(cv.src) : ""); }
   else if (c.type === "mail") { v.poke(); lastMotion = performance.now(); const m = c.m || {}; nsay("mail", "mail", (c.more ? (c.more + 1) + " new emails. First, from " : "New email from ") + m.from + ": “" + m.subject + "”", 9000, m.url ? { label: "Open", run: () => api.mailOpen(m.url) } : { label: "See", run: () => api.openHub("mail") }, m.kind === "google" ? "gmail" : m.kind === "microsoft" || m.kind === "outlook" ? "outlook" : "mail"); }
   else if (c.type === "event") { const e = c.e || {}; v.poke(); lastMotion = performance.now(); nsay("event", "ev:" + (e.title || ""), (e.inMin ? "In " + e.inMin + " min: " : "Starting now: ") + e.title + (e.where && !/^https?:/.test(e.where) ? " · " + e.where : "") + (c.focus ? ". Wrap up your focus." : "."), e.inMin ? 12000 : 20000, e.join ? { label: "Join", run: () => api.mailOpen(e.join) } : { label: "See", run: () => api.openHub("mail") }, e.brand || "calendar"); }

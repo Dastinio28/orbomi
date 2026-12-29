@@ -6,9 +6,11 @@
    title is reduced to short fingerprints of its words (salted, cut to 6 characters): two titles can be compared, not read back.
    A result is one run of a workflow. The person signs it once they have opened it: checked, fixed or tossed. Until then, and for
    a week at most, the file keeps where to open it again (an address or a session number), never what it says.
+   A commitment is what the person promises for a date, three a week at most: each result they sign on its workflows fills a box.
    When a workflow that had failed works again, the person can write one line about what fixed it: shown the next time it fails.
    Conversations still leave Orbomi an hour after they were last used (agents.js). */
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
+const Core = require("./renderer/work-core.js");
 
 const DAY = 864e5, SEEN_DAYS = 30, KEEP_DAYS = 62, TIMES = 3, SAME_RUN = 12 * 3600000;
 const MAX_WF = 60, MAX_SEEN = 800, MAX_RES = 4000, SIGN_DAYS = 7, VERDICTS = ["ok", "fix", "toss"];
@@ -43,14 +45,14 @@ function createWork(opts) {
   const told = new Set();                    // suggestions already said once by her bubble
 
   /* ---------- the file ---------- */
-  const fresh = () => ({ v: 1, salt: crypto.randomBytes(12).toString("hex"), workflows: [], seen: [], no: [], results: [], owner: "" });
+  const fresh = () => ({ v: 1, salt: crypto.randomBytes(12).toString("hex"), workflows: [], seen: [], no: [], results: [], commits: [], owner: "" });
   function load() {
     if (opts.memory) { D = fresh(); return; }
     let raw = ""; try { raw = fs.readFileSync(file(), "utf8"); } catch (_) { D = fresh(); return; }
     try {
       const j = JSON.parse(raw); if (!j || typeof j !== "object" || !/^[a-f0-9]{24}$/.test(j.salt)) throw new Error("shape");
       D = Object.assign(fresh(), j);
-      for (const k of ["workflows", "seen", "no", "results"]) if (!Array.isArray(D[k])) D[k] = [];
+      for (const k of ["workflows", "seen", "no", "results", "commits"]) if (!Array.isArray(D[k])) D[k] = [];
     } catch (e) { try { fs.renameSync(file(), file() + ".damaged"); } catch (_) {} log("workflows unreadable, kept aside"); D = fresh(); }
     if (trim()) save("load");
   }
@@ -66,6 +68,7 @@ function createWork(opts) {
     D.results = D.results.filter((r) => (r.t || r.t0) > t - KEEP_DAYS * DAY).slice(-MAX_RES);
     for (const r of D.results) if (r.ref && (r.v || (r.t || r.t0) < t - SIGN_DAYS * DAY)) { delete r.ref; gone++; }
     D.no = D.no.slice(-120);
+    const last = Core.day(t - KEEP_DAYS * DAY); D.commits = D.commits.filter((c) => c.due >= last || Core.open(c)).slice(-400);
     return gone;
   }
 
@@ -147,8 +150,57 @@ function createWork(opts) {
     if (!w || !toSign(r) || !VERDICTS.includes(v)) return { ok: false, error: "That result is gone." };
     if (!r.open) return { ok: false, error: "Open it first." };
     r.v = v; r.vt = now(); delete r.ref;
+    const k = box(r);
     save(); const L = [...live.values()].find((x) => x.h === r.c);
-    return { ok: true, v, name: w.name, conv: L ? L.id : null };
+    return { ok: true, v, name: w.name, conv: L ? L.id : null, k };
+  }
+
+  /* ---------- the week's commitments ---------- */
+  const today = () => Core.day(now()), commitOf = (id) => D.commits.find((c) => c.id === id) || null;
+  const filled = (c) => Core.filled({ res: D.results }, c);
+  // a result just signed: checked or fixed, it fills a box of the first commitment it fits, by date; tossed, it leaves it
+  function box(r) {
+    const had = commitOf(r.k); let c = had;
+    if (r.v === "toss") { delete r.k; if (had) count(had); return null; }
+    if (!c) { c = D.commits.filter((x) => Core.open(x) && x.wfs.includes(r.w)).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0))[0] || null; if (c) r.k = c.id; }
+    if (!c) return null;
+    count(c); return { title: c.title, made: filled(c).length, n: c.n, done: !!c.done };
+  }
+  // how many are made is counted from the results each time, never written down
+  function count(c) { if (!c.n || c.dropped) return; const m = filled(c).length; if (m >= c.n) { if (!c.done) c.done = today(); } else delete c.done; }
+  function dateOf(k) {
+    const d = today(); if (!Core.valid(k)) return { error: "Pick a date." };
+    if (k < d) return { error: "That day is over. Pick today or later." };
+    if (k > Core.add(d, Core.AHEAD)) return { error: "Four weeks ahead at most." };
+    return { due: k };
+  }
+  function commit(d) {
+    const title = cut(d && d.title, 80); if (!title) return { ok: false, error: "What will be done?" };
+    const x = dateOf(d.due); if (x.error) return { ok: false, error: x.error };
+    const wfs = (Array.isArray(d.wfs) ? d.wfs : []).filter((id) => byId(id)).slice(0, 12), n = Math.max(0, Math.min(999, Math.floor(Number(d.n) || 0)));
+    if (n && !wfs.length) return { ok: false, error: "To count results, pick the workflow they come from." };
+    const wk = Core.monday(x.due), L = Core.taken(D.commits, wk, today());
+    if (L.length >= Core.LIMIT) return { ok: false, full: true, error: (wk === Core.monday(today()) ? "This week already has its three: " : "The week of " + Core.short(wk) + " already has its three: ") + L.slice(0, 3).map((c) => "“" + c.title + "”").join(", ") + ". Three a week, so that each one is kept. Drop one, or pick a later week." };
+    const c = { id: crypto.randomBytes(6).toString("hex"), title, n, wfs, due0: x.due, due: x.due, created: today(), said: [] };
+    D.commits.push(c); save(); return { ok: true, id: c.id };
+  }
+  // "I'm stuck": one line and a date. Said before the date it moves, it is a delay announced ahead
+  function stuck(id, d) {
+    const c = commitOf(id); if (!c || !Core.open(c)) return { ok: false, error: "That commitment is closed." };
+    const text = cut(d && d.text, 120); if (!text) return { ok: false, error: "One line: what is it waiting for?" };
+    const x = dateOf(d.due); if (x.error) return { ok: false, error: x.error };
+    const s = { d: today(), t: now(), from: c.due, to: x.due, text }; if (d.ask) s.ask = 1;
+    c.said = c.said.concat(s).slice(-10); c.due = x.due; save(); return { ok: true };
+  }
+  function settle(id) { const c = commitOf(id); let n = 0; for (const s of (c && c.said) || []) if (s.ask && !s.ok) { s.ok = today(); n++; } if (n) save(); return !!n; }
+  // without a number of results, the person checks it off
+  function finish(id, on) { const c = commitOf(id); if (!c || c.dropped || c.n) return false; if (on) c.done = today(); else delete c.done; save(); return true; }
+  // written today: a slip, it goes. Older: it was promised, it stays written as dropped
+  function drop(id) {
+    const c = commitOf(id); if (!c || !Core.open(c)) return false;
+    if (c.created === today()) D.commits = D.commits.filter((x) => x !== c); else c.dropped = today();
+    for (const r of D.results) if (r.k === id && !commitOf(id)) delete r.k;
+    save(); return true;
   }
   const refOf = (id) => { const r = D.results.find((x) => x.id === id); if (!r) return null; const L = [...live.values()].find((x) => x.h === r.c); return { conv: L ? L.id : null, ref: r.ref || null }; };
 
@@ -232,6 +284,7 @@ function createWork(opts) {
     const w = byId(id); if (!w) return false;
     for (const p of w.ps) D.no.push({ src: w.src, project: w.project, p });            // it was removed on purpose: never proposed again
     D.workflows = D.workflows.filter((x) => x !== w); D.results = D.results.filter((r) => r.w !== id);
+    for (const c of D.commits) c.wfs = c.wfs.filter((x) => x !== id);
     recallAll(); save(); return true;
   }
   // "not this one": the conversation was taken for a workflow by mistake
@@ -243,18 +296,25 @@ function createWork(opts) {
   }
 
   /* ---------- what a member of a company shares (company.js): the names of their workflows, what they did with each result,
-     and when. Nothing else is in it: no tool, no folder, no title, not even the results they have not signed ---------- */
+     and when, their commitments and what they wrote when they were stuck. Nothing else is in it: no tool, no folder, no title of
+     a conversation, not even the results they have not signed ---------- */
   function share() {
     const t = now(), from = t - KEEP_DAYS * DAY;
-    return { v: 1, t, wf: D.workflows.map((w) => ({ id: w.id, name: w.name })), res: D.results.filter((r) => r.v && r.t > from && byId(r.w)).slice(-3000).map((r) => ({ w: r.w, t: r.t, v: r.v, vt: r.vt })) };
+    return { v: 1, t, wf: D.workflows.map((w) => ({ id: w.id, name: w.name })), res: D.results.filter((r) => r.v && r.t > from && byId(r.w)).slice(-3000).map((r) => ({ w: r.w, t: r.t, v: r.v, vt: r.vt, ...(r.k ? { k: r.k } : {}) })),
+      com: D.commits.map(({ id, title, n, due0, due, created, done, dropped, said }) => ({ id, title, n, due0, due, created, ...(done ? { done } : {}), ...(dropped ? { dropped } : {}), said: said.map((s) => ({ ...s })) })) };
   }
 
   /* ---------- the Workflows page ---------- */
+  // this week's commitments and the ones already set for later, by date
+  function week() {
+    const d = today(), wk = Core.monday(d), L = D.commits.filter((c) => !c.dropped && (Core.inWeek(c, wk, d) || c.due > d)).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+    return L.map((c) => { const R = filled(c); return { ...c, wfs: c.wfs.filter((id) => byId(id)).map((id) => ({ id, name: byId(id).name })), made: R.length, marks: R.slice(0, 40).map((r) => r.v), now: Core.inWeek(c, wk, d), late: Core.late(c, d), asking: !!Core.asking(c) }; });
+  }
   function view() {
     const t = now(), from = t - SEEN_DAYS * DAY;
     const line = (r) => ({ id: r.id, w: r.w, t: r.t, st: r.st, open: !!r.open, v: r.v || "", vt: r.vt || 0, sign: toSign(r) && !r.v && r.t > t - SIGN_DAYS * DAY });
     return {
-      owner: D.owner || "",
+      owner: D.owner || "", today: today(), commits: week(),
       todo: D.results.filter((r) => toSign(r) && !r.v && r.t > t - SIGN_DAYS * DAY && byId(r.w)).sort((a, b) => b.t - a.t).slice(0, 40).map((r) => ({ ...line(r), name: byId(r.w).name, src: byId(r.w).src })),
       list: D.workflows.map((w) => {
         const R = D.results.filter((r) => r.w === w.id && (r.t || r.t0) > from), ended = R.filter((r) => r.t);
@@ -266,6 +326,6 @@ function createWork(opts) {
   }
 
   load();
-  return { touch, forget, rename, of, opened, openedResult, verdict, refOf, fix, skipFix, create, decline, update, remove, detach, view, share, flush: () => { if (timer) write(); }, _data: () => D };
+  return { touch, forget, rename, of, opened, openedResult, verdict, refOf, fix, skipFix, create, decline, update, remove, detach, view, share, commit, stuck, settle, finish, drop, flush: () => { if (timer) write(); }, _data: () => D };
 }
 module.exports = { createWork, words, alike };

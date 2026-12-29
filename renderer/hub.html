@@ -226,6 +226,19 @@
         <details class="t-later" id="t-later" hidden><summary id="t-later-s">Tomorrow</summary><ul id="t-later-list"></ul></details>
         <footer class="t-foot"><span id="t-count">0 of 0 done</span><button type="button" class="btn ghost" id="t-clear">Clear completed</button></footer>
       </article>
+      <article class="pane cm-pane desk-only" id="cm-pane" aria-labelledby="cm-t">
+        <header class="p-head"><h2 id="cm-t">This week</h2><button type="button" class="btn" id="cm-add">Add a commitment</button></header>
+        <p class="muted" id="cm-lede">Three commitments at most, each with a date. A result you check or fix fills a box.</p>
+        <form class="cm-form" id="cm-new" autocomplete="off" hidden>
+          <label for="cm-title">What will be done</label><input id="cm-title" maxlength="80" placeholder="Monthly client reports">
+          <label for="cm-due">By</label><input id="cm-due" type="date">
+          <span class="cm-l" id="cm-wl">Results come from</span><div class="chips" id="cm-wfs" role="group" aria-labelledby="cm-wl"></div>
+          <label for="cm-n">How many results</label><input id="cm-n" type="number" min="1" max="999" inputmode="numeric" placeholder="Leave empty to check it off yourself">
+          <p class="fine err" id="cm-err" role="alert"></p>
+          <div class="cm-go"><button type="submit" class="btn primary">Add it</button><button type="button" class="btn ghost" id="cm-cancel">Cancel</button></div>
+        </form>
+        <ul class="cm-list" id="cm-list"></ul>
+      </article>
       <article class="pane wrap-pane desk-only">
         <header class="p-head"><h2>Evening wrap-up</h2><button type="button" class="btn ghost" id="wrap-now">Wrap up now</button></header>
         <p class="muted">At this time Orbomi sums up your day. Each task left goes to tomorrow, leaves the list or stays.</p>
@@ -568,7 +581,7 @@
         <article class="pane">
           <header class="p-head"><h2>Who sees what</h2></header>
           <ul class="plain">
-            <li><b>Your manager and the leadership:</b> the names of your workflows, what you did with each result (checked, fixed, tossed) and when.</li>
+            <li><b>Your manager and the leadership:</b> the names of your workflows, what you did with each result (checked, fixed, tossed) and when, your commitments and what you write when you're stuck.</li>
             <li><b>You:</b> all they see about you, in the same words, at the same place.</li>
             <li><b>Nobody:</b> what you ask an AI or what it answers, the titles of your conversations, your screen, your sites, your active time.</li>
             <li>No score, no ranking, no comparison between people. No AI judges anyone.</li>
@@ -685,6 +698,7 @@
     <p class="lede" id="wrap-sum"></p>
     <p class="wrap-wait desk-only" id="wrap-wait" hidden></p>
     <div class="wrap-done" id="wrap-done"></div>
+    <div class="wrap-week desk-only" id="wrap-week" hidden></div>
     <ul class="wrap-list" id="wrap-list"></ul>
     <footer class="wrap-foot"><p class="fine">Done tasks leave the list.</p><button type="button" class="btn ghost" id="wrap-cancel">Not now</button><button type="button" class="btn primary" id="wrap-go">Good night</button></footer>
   </div>
@@ -714,7 +728,9 @@
 <script src="brands.js"></script>
 <script src="states.js"></script>
 <script src="hub.js"></script>
+<script src="work-core.js"></script>
 <script src="hub-work.js"></script>
+<script src="hub-week.js"></script>
 <script src="hub-company.js"></script>
 </body>
 </html>

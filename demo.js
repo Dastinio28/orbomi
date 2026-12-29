@@ -1,5 +1,5 @@
 "use strict";
-/* The demo: a made-up company of 12 people, 8 workflows and two months of results, to show Orbomi to a client.
+/* The demo: a made-up company of 12 people, 8 workflows and two months of results and commitments, to show Orbomi to a client.
      npm run demo                 as the head of the company (Claire Fontaine)
      npm run demo:employee        as an employee (Nadia Karim)
      Orbomi.exe --demo[=employee] with the installed app
@@ -7,7 +7,7 @@
    nothing sent anywhere. Everything is played through work.js, the code the real app uses, with a clock moved by hand:
    a figure on the screen can always be counted again from the results below it. */
 const fs = require("fs"), os = require("os"), path = require("path"), crypto = require("crypto");
-const { createWork } = require("./work.js");
+const { createWork } = require("./work.js"), Core = require("./renderer/work-core.js");
 const DAY = 864e5, H = 3600000, MIN = 60000;
 
 const NAME = "Harborline";
@@ -41,26 +41,59 @@ const FLOWS = {
 function dice(seed) { let a = crypto.createHash("md5").update(seed).digest().readUInt32LE(0); return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const midnight = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
-/* one person's Orbomi, lived day by day */
+/* The week under way, written by hand so that the demo always tells the same story: what each one promised and what is already signed.
+   title, workflow, results expected (0: checked off by hand), verdicts so far, due (working days from today), said: [line, days it moves, decision?] */
+const WEEK = {
+  claire: [["Answer the North quay tender", "tender", 0, ["fix"], 3]],
+  marcus: [["Stock notes, both warehouses", "stock", 2, ["ok", "ok"], 1]],
+  ines: [["Year-end reports, second reading", "report", 4, ["ok", "fix", "ok"], 3]],
+  nadia: [["Client onboarding pack", "report", 5, ["ok", "fix"], 2, ["Two templates are ready. Which one do we keep?", 0, true]], ["Support answers, holiday backlog", "support", 12, ["ok", "ok", "fix", "ok", "toss", "ok", "ok", "fix", "ok", "ok"], 4]],
+  tom: [["Supplier contracts, first drafts", "contract", 6, ["ok", "fix", "fix", "ok"], 1, ["Waiting for the legal notes", 3, false]]],
+  yuki: [["Monthly client reports", "report", 10, ["ok", "ok", "fix", "ok", "ok", "ok", "ok"], 1]],
+  paul: [["Delay notices, all carriers", "delay", 5, ["ok", "ok", "ok", "fix", "ok"], 1]],
+  sofia: [["Support answers, returns", "support", 15, ["ok", "ok", "ok", "fix", "ok", "toss", "ok", "ok", "ok", "fix", "ok", "ok"], 3]],
+  omar: [["Late invoices of the month", "invoice", 8, ["ok", "ok", "ok", "ok", "fix", "ok", "ok", "ok"], 2]],
+  emma: [["Two job posts online", "job", 2, ["fix", "ok"], 1]],
+  victor: [["Delay notices, north route", "delay", 4, ["ok", "ok", "ok"], 3]],
+  hannah: [["Tender summaries, three files", "tender", 3, ["fix", "fix"], 4]]
+};
+const WAITS = ["Waiting for the client's figures", "The source file came late", "One more round of corrections", "Waiting for a signature"];
+
+/* one person's Orbomi, lived day by day through work.js */
 function live(p, at, dir) {
-  const [id, name, , , flows] = p, rnd = dice("harborline:" + id), today = midnight(at);
+  const [id, name, , , flows] = p, rnd = dice("harborline:" + id), today = midnight(at), key = Core.day(at);
   let clock = today - 60 * DAY, seq = 0;
   const W = createWork({ dir, now: () => clock, me: () => name, memory: true }), made = {};
   const run = (k, t, verdict) => {
     const [title, src, project, produces] = FLOWS[k], c = { id: src + ":" + id + "-" + ++seq, src, project, title, sid: "", cwd: "", url: "", t: (clock = t) };
     W.touch({ ...c, state: "run" }, "run"); clock = t + Math.round((2 + rnd() * 9) * MIN); W.touch({ ...c, t: clock, state: "done" }, "done");
     if (!made[k]) made[k] = W.create({ conv: c.id, name: title, produces, owner: name }).id;
-    if (verdict) { clock += Math.round((1 + rnd() * 50) * MIN); W.opened(c.id); W.verdict(W.of(c.id).r.id, verdict); }
+    if (verdict) { clock += Math.round((1 + rnd() * 20) * MIN); W.opened(c.id); W.verdict(W.of(c.id).r.id, verdict); }
     W.forget([c.id]);
   };
-  const plan = [];
-  for (let d = 60; d >= 1; d--) {
-    const day = midnight(today - d * DAY + 12 * H), wd = new Date(day).getDay(); if (!wd || wd === 6) continue;
-    for (const [k, week, fix, toss] of flows) for (let n = 0; n < Math.ceil(week / 5); n++) if (rnd() < week / 5 / Math.ceil(week / 5)) { const x = rnd(); plan.push([k, day + 9 * H + Math.floor(rnd() * 8 * 60) * MIN, x < toss ? "toss" : x < toss + fix ? "fix" : "ok"]); }
+  const T = (k, h) => Core.noon(k) + (h - 12) * H, back = (n) => { let d = key; while (n) { d = Core.add(d, -1); if (Core.weekday(d) % 6) n--; } return d; }, fwd = (n) => { let d = key; while (n--) d = Core.nextWork(d); return d; };
+  const plan = [], on = (t, f) => plan.push([t, f]), first = back(5);                                 // the week under way starts five working days ago
+  const commit = (t, d) => { let c = null; on(t, () => { clock = t; c = W.commit(d()).id; }); return { stuck: (u, s) => on(u, () => { clock = u; W.stuck(c, s); }), drop: (u) => on(u, () => { clock = u; W.drop(c); }) }; };
+
+  // the weeks behind: ordinary days, one promise a week, most of them kept
+  let n = 0, wk = Core.monday(Core.add(key, -58)), row = 0;
+  for (; Core.add(wk, 9) < first; wk = Core.add(wk, 7), row++) {
+    const count = {}, main = flows[row % flows.length][0];
+    for (let i = 0; i < 5; i++) for (const [k, week, fix, toss] of flows) for (let j = 0; j < Math.ceil(week / 5); j++) if (rnd() < week / 5 / Math.ceil(week / 5)) { const x = rnd(), v = x < toss ? "toss" : x < toss + fix ? "fix" : "ok"; if (v !== "toss") count[k] = (count[k] || 0) + 1; const t = T(Core.add(wk, i), 9.5 + rnd() * 7); on(t, () => run(k, t, v)); }
+    if (!count[main] || !row) continue;
+    const x = rnd(), monday = wk, friday = Core.add(wk, 4), slip = x > 0.8, c = commit(T(monday, 9), () => ({ title: FLOWS[main][0] + ", week of " + Core.short(monday), n: count[main] + (slip ? 1 : 0), wfs: [made[main]], due: friday }));
+    if (x > 0.97) c.drop(T(Core.add(wk, 3), 17)); else if (slip) { if (x < 0.93) c.stuck(T(Core.add(wk, 3), 16), { text: WAITS[n++ % WAITS.length], due: Core.add(wk, 9) }); const t = T(Core.add(wk, 8), 9.2); on(t, () => run(main, t, "ok")); }
   }
-  plan.sort((a, b) => a[1] - b[1]).forEach((x) => run(...x));
-  const api = { W, run, made, set: (t) => { clock = t; }, today, at };
-  clock = at; return api;
+  for (; Core.add(wk, 0) < first; wk = Core.add(wk, 7)) for (let i = 0; i < 5; i++) if (Core.add(wk, i) < first) for (const [k, week] of flows) if (rnd() < week / 5) { const t = T(Core.add(wk, i), 10 + rnd() * 6), v = rnd() < 0.2 ? "fix" : "ok"; on(t, () => run(k, t, v)); }
+
+  // the week under way
+  for (const [title, k, want, verdicts, due, said] of WEEK[id] || []) {
+    const c = commit(T(first, 9), () => ({ title, n: want, wfs: [made[k]], due: fwd(due) }));
+    verdicts.forEach((v, i) => { const t = T(back(5 - Math.floor((i * 5) / verdicts.length)), 9.6 + (i % 4) * 1.7 + rnd()); on(t, () => run(k, t, v)); });
+    if (said) c.stuck(T(back(1), 17.5), { text: said[0], due: fwd(due + said[1]), ask: said[2] });
+  }
+  plan.sort((x, y) => x[0] - y[0]).forEach((x) => x[1]());
+  clock = at; return { W, run, made, set: (t) => { clock = t; }, today, at };
 }
 
 // what each one is on right now: two results to sign, one answer on its way

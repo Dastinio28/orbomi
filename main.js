@@ -13,7 +13,7 @@ const VSync = require("./renderer/sync-core.js");
 const Quiet = require("./quiet.js"), Media = require("./media.js"), Team = require("./team.js"), Review = require("./review.js");
 const { createAgents } = require("./agents.js");
 const { createWork } = require("./work.js");
-const Company = require("./company.js");
+const Company = require("./company.js"), WorkCore = require("./renderer/work-core.js");
 const { createDesktop } = require("./desktop.js");
 const { createMail } = require("./mail.js");
 const Perf = require("./perf.js");
@@ -1164,6 +1164,12 @@ ipcMain.handle("work:remove", workDo((id) => workSrv.remove(str(id))));
 ipcMain.handle("work:detach", workDo((id) => workSrv.detach(str(id))));
 ipcMain.handle("work:fix", workDo((id, text) => workSrv.fix(str(id), str(text))));
 ipcMain.handle("work:skipfix", workDo((id) => workSrv.skipFix(str(id))));
+const obj = (d) => (d && typeof d === "object" ? d : {});
+ipcMain.handle("work:commit", workDo((d) => workSrv.commit(obj(d))));
+ipcMain.handle("work:stuck", workDo((id, d) => { const r = workSrv.stuck(str(id), obj(d)); if (r.ok) companySync().catch(() => {}); return r; }));      // the people it concerns know at once
+ipcMain.handle("work:settle", workDo((id) => workSrv.settle(str(id))));
+ipcMain.handle("work:finish", workDo((id, on) => workSrv.finish(str(id), !!on)));
+ipcMain.handle("work:drop", workDo((id) => workSrv.drop(str(id))));
 ipcMain.handle("work:open", (_e, id) => openResult(str(id)).catch(() => false));
 ipcMain.handle("work:verdict", workDo((id, v) => { const r = workSrv.verdict(str(id), str(v)); if (r.ok && r.conv) convViewed(r.conv); return r; }));
 
@@ -1184,7 +1190,14 @@ function companySoon() { if (!companySrv || !companySrv.view()) return; hubSend(
 async function companySync() {
   if (!companySrv || !companySrv.view()) return;
   await companySrv.refresh(); if (!companySrv.view()) { companyWorks = {}; companyTell(); return; }
-  await companySrv.push(workSrv.share()); companyWorks = await companySrv.pull(); companyTell();
+  await companySrv.push(workSrv.share()); companyWorks = await companySrv.pull(); companyTell(); companyAsks();
+}
+// someone I follow asked for a decision: her bubble says it once. Everything else waits for the Today page
+function companyAsks() {
+  const since = store.companySeen || Date.now() - 2 * 864e5, L = [];
+  for (const m of companyPeople()) if (m.uid !== companySrv.view().uid && m.work) for (const c of m.work.com || []) { const s = WorkCore.asking(c); if (s && s.t > since) L.push({ name: m.name, title: c.title, text: s.text, t: s.t }); }
+  if (!L.length) return; L.sort((a, b) => b.t - a.t);
+  store.companySeen = L[0].t; saveStore(); if (settings().agentBubbles) setTimeout(() => cmd({ type: "stuck", s: L[0], more: L.length - 1 }), 1500);
 }
 const companyDo = (f) => async (_e, ...a) => { try { companyStart(); const r = await f(...a); if (r && r.ok) { companySync().catch(() => {}); companyTell(); } return r; } catch (e) { updLog("company: " + e.message); return { ok: false, error: "That didn't work. Try again." }; } };
 ipcMain.handle("company:get", () => companyView());
