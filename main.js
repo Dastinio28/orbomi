@@ -1146,6 +1146,7 @@ function startWork() {
   workSrv = createWork({
     dir: app.getPath("userData"), log: (m) => updLog("work: " + m),
     onChange: (convs) => { hubSend("work", workView()); if (convs && agentSrv) { const l = agentSrv.convList(); hubSend("convs", l); if (win && !win.isDestroyed()) win.webContents.send("convs", l); } },
+    onFixed: (f) => { if (settings().agentBubbles) setTimeout(() => cmd({ type: "fixed", f }), 2500); },
     onSuggest: (s) => { if (settings().agentBubbles) setTimeout(() => cmd({ type: "workSuggest", id: s.id, n: s.n, title: s.title }), 1500); }
   });
 }
@@ -1157,6 +1158,8 @@ ipcMain.handle("work:decline", workDo((id) => workSrv.decline(str(id))));
 ipcMain.handle("work:update", workDo((id, d) => workSrv.update(str(id), d && typeof d === "object" ? d : {})));
 ipcMain.handle("work:remove", workDo((id) => workSrv.remove(str(id))));
 ipcMain.handle("work:detach", workDo((id) => workSrv.detach(str(id))));
+ipcMain.handle("work:fix", workDo((id, text) => workSrv.fix(str(id), str(text))));
+ipcMain.handle("work:skipfix", workDo((id) => workSrv.skipFix(str(id))));
 ipcMain.handle("work:open", (_e, id) => openResult(str(id)).catch(() => false));
 ipcMain.handle("work:verdict", workDo((id, v) => { const r = workSrv.verdict(str(id), str(v)); if (r.ok && r.conv) convViewed(r.conv); return r; }));
 

@@ -5,6 +5,7 @@
    title is reduced to short fingerprints of its words (salted, cut to 6 characters): two titles can be compared, not read back.
    A result is one run of a workflow. The person signs it once they have opened it: checked, fixed or tossed. Until then, and for
    a week at most, the file keeps where to open it again (an address or a session number), never what it says.
+   When a workflow that had failed works again, the person can write one line about what fixed it: shown the next time it fails.
    Conversations still leave Orbomi an hour after they were last used (agents.js). */
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 
@@ -98,6 +99,7 @@ function createWork(opts) {
     let r = lastOf(L);
     if (r && at - (r.t || r.t0) > SAME_RUN) r = null;
     // signed: what comes next in the same conversation is another result (the end of a turn is sometimes told twice)
+    if (r && r.solo && r.t) r = null;                                                 // a command that ended: the next one is another run
     if (r && r.v) { if (at <= r.vt + (st === "run" ? 0 : 120000)) return r; r = null; }
     if (!r) { r = { id: crypto.randomBytes(6).toString("hex"), w: L.w, c: L.h, t0: at, t: 0, st: "run" }; if (L.solo) r.solo = 1; D.results.push(r); }
     if (st === "left") { if (!r.t) D.results.splice(D.results.indexOf(r), 1); else r.st = "done"; return r; }
@@ -107,6 +109,25 @@ function createWork(opts) {
     if (st === "done" && !r.solo && L.ref) r.ref = L.ref;
     return r;
   }
+  /* ---------- failed, then working again: what fixed it? ----------
+     down: since when it fails. ask: it works again, the question is open (said once by her bubble, then only on its sheet).
+     fix: the last repair, one line written by the person. */
+  function health(L, ev, at) {
+    const w = byId(L.w); if (!w) return;
+    if (ev === "err") { if (!w.down) w.down = at; delete w.ask; }
+    else if (w.down) {
+      w.ask = { t: at, down: Math.max(0, at - w.down) }; delete w.down;
+      if (opts.onFixed) opts.onFixed({ id: w.id, name: w.name, src: w.src, down: w.ask.down });
+    }
+  }
+  function fix(id, text) {
+    const w = byId(id); if (!w || !w.ask) return { ok: false, error: "That question is gone." };
+    const s = cut(text, 120); if (!s) return { ok: false, error: "One line is enough." };
+    w.fix = { text: s, by: cut(opts.me ? opts.me() : "", 40), t: w.ask.t, down: w.ask.down }; delete w.ask;
+    save(); return { ok: true };
+  }
+  function skipFix(id) { const w = byId(id); if (!w || !w.ask) return false; delete w.ask; save(); return true; }
+
   const toSign = (r) => !!(r && r.t && r.st === "done" && !r.solo);
 
   /* ---------- signing: open it first, then say what you did with it ---------- */
@@ -150,7 +171,7 @@ function createWork(opts) {
     const w0 = L.w; recall(L);
     if (L.w) {
       if (ev === "run" || ev === "wait") result(L, "run", at);
-      else if (end) { const r = result(L, ev === "err" ? "err" : "done", at); if (ev === "seen" && toSign(r) && !r.open) r.open = at; }   // it was in front of them when it ended
+      else if (end) { const r = result(L, ev === "err" ? "err" : "done", at); if (ev === "seen" && toSign(r) && !r.open) r.open = at; health(L, ev, at); }   // seen: it was in front of them when it ended
       else if (ev === "end") result(L, "left", at);
       else if (!w0 && (L.st === "done" || L.st === "run")) result(L, L.st, at);      // recognised late: its title came after the answer
     }
@@ -172,7 +193,7 @@ function createWork(opts) {
   function of(id) {
     const L = live.get(id); if (!L) return null;
     const w = L.w && byId(L.w);
-    if (w) { const r = lastOf(L); return { id: w.id, name: w.name, r: toSign(r) ? { id: r.id, open: !!r.open, v: r.v || "" } : null }; }
+    if (w) { const r = lastOf(L); return { id: w.id, name: w.name, r: toSign(r) ? { id: r.id, open: !!r.open, v: r.v || "" } : null, fix: L.st === "err" && w.down && L.at >= w.down && w.fix ? w.fix : null }; }
     return L.sug ? { sug: L.sug.n } : null;
   }
 
@@ -228,7 +249,7 @@ function createWork(opts) {
       todo: D.results.filter((r) => toSign(r) && !r.v && r.t > t - SIGN_DAYS * DAY && byId(r.w)).sort((a, b) => b.t - a.t).slice(0, 40).map((r) => ({ ...line(r), name: byId(r.w).name, src: byId(r.w).src })),
       list: D.workflows.map((w) => {
         const R = D.results.filter((r) => r.w === w.id && (r.t || r.t0) > from), ended = R.filter((r) => r.t);
-        return { id: w.id, name: w.name, src: w.src, project: w.project, produces: w.produces, owner: w.owner, checkedBy: w.checkedBy, created: w.created, solo: !!w.solo,
+        return { id: w.id, name: w.name, src: w.src, project: w.project, produces: w.produces, owner: w.owner, checkedBy: w.checkedBy, created: w.created, solo: !!w.solo, down: w.down || 0, ask: w.ask || null, fix: w.fix || null,
           runs: ended.length, n: Object.fromEntries(VERDICTS.map((v) => [v, ended.filter((r) => r.v === v).length])), sign: ended.filter((r) => line(r).sign).length, running: R.some((r) => r.st === "run"), last: ended.length ? Math.max(...ended.map((r) => r.t)) : 0,
           results: ended.sort((a, b) => b.t - a.t).slice(0, 40).map(line) };
       }).sort((a, b) => (b.last || b.created) - (a.last || a.created))
@@ -236,6 +257,6 @@ function createWork(opts) {
   }
 
   load();
-  return { touch, forget, rename, of, opened, openedResult, verdict, refOf, create, decline, update, remove, detach, view, flush: () => { if (timer) write(); }, _data: () => D };
+  return { touch, forget, rename, of, opened, openedResult, verdict, refOf, fix, skipFix, create, decline, update, remove, detach, view, flush: () => { if (timer) write(); }, _data: () => D };
 }
 module.exports = { createWork, words, alike };

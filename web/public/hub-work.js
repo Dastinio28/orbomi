@@ -14,9 +14,9 @@ const srcLogo = (s) => logoHtml(s === "run" ? "cli" : s, "", srcName(s));
 
 /* ---------- the suggestion: the same request came back a third time ---------- */
 function suggest(items) {
-  const box = $("#wf-sug"), L = items.filter((c) => { const k = c.wf || c.work; return k && k.sug; });
+  const box = $("#wf-sug"), L = items.filter((c) => { return c.wf && c.wf.sug; });
   const c = L[0]; box.hidden = !c; if (!c) { sugId = null; box.textContent = ""; return; }
-  const n = (c.wf || c.work).sug, sig = c.id + "|" + n + "|" + c.title;
+  const n = c.wf.sug, sig = c.id + "|" + n + "|" + c.title;
   if (sugId === sig) return; sugId = sig; box.textContent = "";
   box.insertAdjacentHTML("beforeend", '<span class="lw">' + srcLogo(c.src) + "</span>");
   const t = el("p"); t.append("“" + (c.title || c.name) + "” came back ", el("b", "", n + " times"), " in 30 days.");
@@ -55,7 +55,9 @@ async function pick(r, v) {
 }
 const row = (r) => VS.verdictRow(r, (v) => pick(r, v));
 const signs = (c) => !!(c && c.wf && c.wf.r && !c.agentOnly && VS.group(c.state) === "done");
-function under(c) { if (!signs(c)) return null; const x = row(c.wf.r); x.classList.add("under"); return x; }     // under its card, in the Done column
+// it fails: what repaired it last time, by whom, how long it took
+function lastFix(f) { const p = el("p", "wf-fix"); p.append(el("b", "", "Last time: "), "“" + f.text + "”", el("small", "", VS.fixBy(f))); return p; }
+function under(c) { if (c.wf && c.wf.fix) return lastFix(c.wf.fix); if (!signs(c)) return null; const x = row(c.wf.r); x.classList.add("under"); return x; }     // under its card, in the Done column
 async function openResult(r, b) {
   if (b) b.disabled = true;
   const ok = await api.workOpen(r.id).catch(() => false);
@@ -66,8 +68,18 @@ async function openResult(r, b) {
 const when = (t) => { const d = new Date(t); return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); };
 const openBtn = (r) => { const b = btn("btn ghost sm", r.open ? "Open again" : "Open", () => openResult(r, b)); return b; };
 
+// it works again: one line for the next time, or nothing
+function askFix(w) {
+  const f = el("form", "wf-ask"), l = el("label", "", "It works again, after " + VS.span(w.ask.down) + ". What fixed it?"), i = el("input"); f.autocomplete = "off";
+  l.htmlFor = i.id = "wf-fixed"; i.maxLength = 120; i.placeholder = "One line, for the next time";
+  const keep = el("button", "btn primary", "Keep"); keep.type = "submit";
+  f.append(l, i, keep, btn("btn ghost", "Skip", () => api.workSkipFix(w.id)));
+  f.addEventListener("submit", async (e) => { e.preventDefault(); const r = await api.workFix(w.id, i.value).catch(() => null); if (r && r.ok) { i.blur(); toast("Kept for the next time."); paint(); } else toast((r && r.error) || "That didn't work. Try again."); });
+  return f;
+}
+
 /* ---------- the Workflows tab: a plain list, most recent first. Nothing to draw, nothing to wire ---------- */
-function meta(w) { return [w.project || srcName(w.src), plural(w.runs, "run") + " in 30 days", w.running ? "running now" : w.last ? "last " + ago(w.last) : ""].filter(Boolean).join(" · "); }
+function meta(w) { return [w.project || srcName(w.src), plural(w.runs, "run") + " in 30 days", w.down ? "failing for " + VS.span(Date.now() - w.down) : w.running ? "running now" : w.last ? "last " + ago(w.last) : ""].filter(Boolean).join(" · "); }
 const counts = (w) => Object.keys(VS.verdict).filter((k) => w.n[k]).map((k) => w.n[k] + " " + VS.verdict[k].toLowerCase()).concat(w.sign ? [w.sign + " to sign"] : []).join(" · ");
 // results opened or not, but not signed yet: they stay here a week, even after their conversation left the board
 function todo() {
@@ -107,6 +119,8 @@ function card() {
   const head = el("header", "sh-h"); head.innerHTML = '<span class="lw">' + srcLogo(w.src) + "</span><div><h2></h2><small></small></div>";
   $("h2", head).textContent = w.name; $("small", head).textContent = [srcName(w.src), w.project].filter(Boolean).join(" · ");
   box.append(head);
+  if (w.ask) box.append(askFix(w));
+  if (w.fix) box.append(lastFix(w.fix));
   const f = el("div", "wf-fields");
   for (const [k, label, ph] of [["name", "Name", ""], ["produces", "What it produces", "Not said yet"], ["owner", "Who answers for it", "Not said yet"], ["checkedBy", "Who checks the result", "Not said yet"]]) {
     const id = "wfe-" + k, l = el("label", "", label), i = el("input"); l.htmlFor = id; i.id = id; i.value = w[k] || ""; i.placeholder = ph; i.maxLength = k === "produces" ? 80 : k === "name" ? 60 : 40;
@@ -138,10 +152,10 @@ function card() {
 /* ---------- the sheet of one conversation: its workflow, or a way to make one ---------- */
 function sheet(c, box) {
   delete box.dataset.wf;
-  const k = c.wf || c.work, acts = $(".sh-acts", box); if (!acts) return;
+  const k = c.wf, acts = $(".sh-acts", box); if (!acts) return;
   if (k && k.id) {
     const p = el("p", "wf-tag"); p.append("Run of ", btn("link", k.name, () => { sel = k.id; H.tab("workflows"); }), btn("link soft", "Not this one", async () => { await api.workDetach(c.id); say("Taken out. My mistake."); }));
-    acts.before(p);
+    acts.before(p); if (k.fix) acts.before(lastFix(k.fix));
     if (signs(c)) { const v = el("div", "wf-sign"); v.append(el("p", "", c.wf.r.v ? "You signed it." : c.wf.r.open ? "What did you do with it?" : "Open it, then say what you did with it."), row(c.wf.r)); acts.before(v); }
   } else if (c.title || c.agentOnly) acts.append(btn("btn ghost", "Make it a workflow", () => openForm(c)));
 }

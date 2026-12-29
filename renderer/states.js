@@ -55,5 +55,12 @@
     });
     return box;
   }
-  window.VQStates = { word, col, ico, group, since, num, who, verdict, vico, verdictRow, order: ["wait", "err", "run", "done"] };
+  // how long it lasted: "40 s", "25 min", "2 h 10", "3 days"
+  function span(ms) {
+    const s = Math.round((ms || 0) / 1000), m = Math.round(s / 60);
+    return s < 60 ? s + " s" : m < 60 ? m + " min" : m < 48 * 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") : "") : Math.round(m / 1440) + " days";
+  }
+  // who repaired it, when, and how long it had been failing: "you, 14 Dec, down 25 min"
+  const fixBy = (f) => (f.by || "you") + ", " + new Date(f.t).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + ", down " + span(f.down);
+  window.VQStates = { word, col, span, fixBy, ico, group, since, num, who, verdict, vico, verdictRow, order: ["wait", "err", "run", "done"] };
 })();

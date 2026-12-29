@@ -1078,4 +1078,13 @@ html.lite .ag-dot,html.lite .cvc .sd,html.lite .setup-st .dot,html.lite .day-str
 .wf-more,.wf-count{margin:0 0 8px;font-size:13px;color:var(--ink-2)}
 .wf-runs li .btn.sm{height:30px;padding:0 12px;font-size:12.5px;flex:none}
 .wf-runs li>.v-ico{color:var(--ink)}
+/* what fixed it last time */
+.wf-fix{margin:0 0 14px;padding:9px 12px;border-radius:12px;background:rgba(124,140,240,.1);font-size:13px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere}
+.wf-fix small{display:block;margin-top:2px;font-size:12px;color:var(--ink-2)}
+.bcol .wf-fix{margin:-2px 0 4px;font-size:12.5px}
+.wf-ask{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px;padding:12px 14px;border-radius:14px;background:rgba(124,140,240,.1);border:1px solid rgba(124,140,240,.24)}
+.wf-ask label{flex:1 0 100%;font-size:13.5px;font-weight:600;color:var(--ink)}
+.wf-ask input{flex:1 1 180px;min-width:0;height:36px;padding:0 12px;border:1px solid rgba(var(--ink-rgb),.14);border-radius:11px;background:rgba(var(--hi-rgb),.85);font-size:13.5px;color:var(--ink);outline:none}
+.wf-ask input:focus{border-color:var(--peri);box-shadow:0 0 0 4px rgba(142,154,216,.25)}
+.wf-ask .btn{height:36px;padding:0 14px;font-size:13px}
 @media (max-width:1100px){.wf-sug{flex-wrap:wrap}.wf-sug p{flex-basis:60%}}

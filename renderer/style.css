@@ -343,6 +343,15 @@ html.aside #bubble:not(.ui):not(.out){opacity:.35}
 .vd-b.on{background:var(--solid);color:var(--on-solid)}
 .v-ico{width:13px;height:13px;flex:none}
 .cv .vd.under{grid-column:1/-1;flex:1 0 100%;margin-top:6px}
+/* what fixed it: one line in her bubble, then under the run that fails again */
+#bub-fix{display:flex;gap:5px;margin:7px 0 6px}
+#bub-fix[hidden]{display:none}
+#bub-fix input{flex:1;min-width:0;width:130px;border:1px solid var(--edge);border-radius:10px;background:rgba(var(--hi-rgb),.7);color:var(--ink);font:inherit;font-size:11.5px;padding:5px 8px;outline:0}
+#bub-fix input:focus{border-color:#8E9AD8}
+#bub-fix button{border:0;border-radius:999px;background:var(--solid);color:var(--on-solid);font-size:11px;font-weight:600;padding:5px 10px;cursor:pointer}
+#bubble:has(#bub-fix:not([hidden])){max-width:232px}
+#bubble.has-logo #bub-fix{margin-left:-27px}
+.cv .cv-fix{flex:1 0 100%;grid-column:1/-1;margin:5px 0 0;padding:6px 9px;border-radius:10px;background:rgba(124,140,240,.12);font-size:11px;line-height:1.35;color:var(--ink);overflow-wrap:anywhere}
 /* 0.8.5: quick keys, in her bubble (Ctrl+Alt+Space from any app) */
 #bubble.keys{max-width:210px;padding:5px;font-weight:600}
 #bubble.keys .txt{display:grid;gap:1px}

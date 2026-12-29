@@ -496,6 +496,7 @@ function say(text, ms = 3500, action = null, brand = "", tone = "", opt = null) 
   else { alt.hidden = true; alt.onclick = null; }
   const vb = $("#bub-vd"), vr = opt && opt.vd; vb.textContent = ""; vb.hidden = !vr;                 // the run of a workflow: checked, fixed or tossed
   if (vr) { vb.append(VS.verdictRow(vr, (k) => sign(vr, k))); bub.classList.add("ui"); }
+  const fb = $("#bub-fix"), fx = opt && opt.fix; fb.hidden = !fx; fb.dataset.w = fx || ""; if (fx) { fb.firstElementChild.value = ""; bub.classList.add("ui"); }
   bub.classList.remove("out");
   qMore();
   layoutBubble();
@@ -519,7 +520,7 @@ function hideBubble(why) {
    Words from outside (agents, mail, calendar, offers) wait their turn by urgency: an agent that needs you, a meeting soon,
    the end of a focus, an agent done, a mail. During a focus only the first two get through; the rest wait for its end.
    "+N" shows the next one. A kind left unanswered five times in a row goes quiet: counted, summed up at most once an hour. */
-const PRIO = { wait: 5, event: 4, verdict: 4, err: 3, focusEnd: 3, focusInfo: 3, done: 2, away: 2, wrap: 2, mail: 1, slot: 1, nudge: 1, summary: 0 };
+const PRIO = { wait: 5, event: 4, verdict: 4, fixed: 3, err: 3, focusEnd: 3, focusInfo: 3, done: 2, away: 2, wrap: 2, mail: 1, slot: 1, nudge: 1, summary: 0 };
 const HUSHABLE = ["mail", "event", "done", "focusEnd", "slot", "away", "nudge"];
 const HUSH_SAY = { mail: "new mail", event: "event reminders", done: "finished agents", focusEnd: "end-of-session offers", slot: "best-slot offers", away: "while-you-were-away news", nudge: "nudges" };
 const QUIET_W = { mail: ["email", "emails"], event: ["reminder", "reminders"], done: ["agent finished", "agents finished"], focusEnd: ["session ended", "sessions ended"], slot: ["slot offer", "slot offers"], away: ["away note", "away notes"], nudge: ["nudge", "nudges"] };
@@ -541,7 +542,7 @@ function notify(n) {
 }
 function qShow(n) {
   Q.cur = n; n.shownAt = Date.now();
-  if (!say(n.text, n.ms, n.action, n.brand, n.tone, { q: true, alt: n.alt, vd: n.vd })) { Q.cur = null; qSoon(); return; }
+  if (!say(n.text, n.ms, n.action, n.brand, n.tone, { q: true, alt: n.alt, vd: n.vd, fix: n.fix })) { Q.cur = null; qSoon(); return; }
   qMore();
 }
 function qPark(n) {
@@ -623,7 +624,7 @@ function showKeys() {
     b.innerHTML = "<kbd></kbd><span></span>"; b.querySelector("kbd").textContent = k; b.querySelector("span").textContent = label;
     b.addEventListener("click", () => keysDo(id)); t.append(b);
   }
-  setBubbleLogo(""); $("#bub-act").hidden = true; $("#bub-alt").hidden = true; $("#bub-more").hidden = true; $("#bub-vd").hidden = true;
+  setBubbleLogo(""); $("#bub-act").hidden = true; $("#bub-alt").hidden = true; $("#bub-more").hidden = true; $("#bub-vd").hidden = $("#bub-fix").hidden = true;
   bub.classList.remove("done", "out"); bub.classList.add("ui", "keys");
   layoutBubble(); sendRects(); v.poke(); lastMotion = performance.now();
   bubTimer = setTimeout(() => hideBubble("keys"), 8000);
@@ -953,7 +954,7 @@ function permBox(c) {
 }
 function renderAgentsCard(list) {
   if (Array.isArray(list)) CONVS = list.filter((c) => Date.now() - c.t < 3600000);
-  const solo = AGL.filter((a) => !a.conv).map((a) => ({ id: a.id, src: a.kind === "run" ? "cli" : a.kind, name: a.name, project: a.project, title: a.name, state: a.state, t: a.t, st0: a.st0 || a.since, agentOnly: true }));
+  const solo = AGL.filter((a) => !a.conv).map((a) => ({ id: a.id, src: a.kind === "run" ? "cli" : a.kind, name: a.name, project: a.project, title: a.name, state: a.state, t: a.t, st0: a.st0 || a.since, wf: a.work || null, agentOnly: true }));
   const numOf = (c) => VS.num(AGL.find((a) => (c.agentOnly ? a.id === c.id : a.conv === c.id)));
   const ROWS = CONVS.concat(solo);
   const ul = $("#ag-list"), need = ROWS.filter((c) => c.state === "wait").length, fresh = CONVS.filter((c) => c.unread && isDone(c)).length, n = need + fresh;
@@ -985,6 +986,7 @@ function renderAgentsCard(list) {
       op.title = CHATS.has(c.src) ? (c.desk ? "Back to this chat in the " + AG_SRC[c.src] + " app" : "Back to this chat in your browser") : "Back to this conversation in " + (AG_SRC[c.src] || "its app");
       op.addEventListener("click", async () => { op.disabled = true; const ok = await api.convOpen(c.id).catch(() => false); op.disabled = false; if (ok) { c.unread = false; renderAgentsCard(); } });
       if (!c.agentOnly) acts.append(op);
+      if (c.wf && c.wf.fix) { const p = document.createElement("p"); p.className = "cv-fix"; p.textContent = "Last time: “" + c.wf.fix.text + "” (" + VS.fixBy(c.wf.fix) + ")"; li.append(p); }
       const vr = !c.agentOnly && isDone(c) && c.wf && c.wf.r;
       if (vr) { const x = VS.verdictRow(vr, (k) => sign(vr, k)); x.classList.add("under"); li.append(x); }
       else if (c.unread && isDone(c)) {
@@ -1045,7 +1047,7 @@ function agentSay(a) {
   }
   else if (a.state === "wait") { v.poke(); lastMotion = performance.now(); nsay("wait", key, who + " needs you" + topic + ".", 12000, read, brand, "", { aid: a.id }); }
   else if (a.state === "done") nsay("done", key, who + (CHATS.has(a.kind) ? " replied" : " is done") + topic + (read ? "" : "."), read ? 12000 : 5000, read, brand, "done", { vd: a.work && a.work.r && !a.work.r.v ? a.work.r : null });
-  else if (a.state === "err") { v.poke(); nsay("err", key, who + " failed" + topic + ".", 7000, null, brand); }
+  else if (a.state === "err") { v.poke(); const f = a.work && a.work.fix; nsay("err", key, (a.work && a.work.name ? "“" + a.work.name + "”" : who) + " failed" + topic + "." + (f ? " Last time: “" + f.text + "” (" + VS.fixBy(f) + ")." : ""), f ? 20000 : 7000, f ? { label: "See", run: () => api.openHub("agents") } : null, brand); }
 }
 // what the person did with a result, from her bubble or her card
 async function sign(r, k) {
@@ -1053,6 +1055,19 @@ async function sign(r, k) {
   Q.list = Q.list.filter((x) => x.key !== "vd:" + r.id); if (Q.cur && Q.cur.key === "vd:" + r.id) Q.cur = null;
   say(ok ? { ok: "Checked. Noted.", fix: "Fixed by you. Noted.", toss: "Tossed. Noted." }[k] : (a && a.error) || "That didn't work. Try again.", 2600);
 }
+// a workflow that failed works again: one line for the next time, asked once
+function fixedSay(f) {
+  nsay("fixed", "fx:" + f.id, "“" + (f.name.length > 40 ? f.name.slice(0, 39) + "…" : f.name) + "” works again, after " + VS.span(f.down) + ". What fixed it?", 40000, null, brandOfKind(f.src), "",
+    { fix: f.id, alt: { label: "Skip", run: () => api.workSkipFix(f.id) } });
+}
+{ const f = $("#bub-fix"), i = f.firstElementChild;
+  i.addEventListener("pointerdown", () => { clearTimeout(bubTimer); if (api.focusMe) api.focusMe(); });
+  i.addEventListener("keydown", (e) => { clearTimeout(bubTimer); if (e.key === "Escape") { hideBubble("act"); if (api.blurMe) api.blurMe(); } });
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault(); if (!i.value.trim()) return;
+    const r = await api.workFix(f.dataset.w, i.value).catch(() => null); hideBubble("act"); if (api.blurMe) api.blurMe();
+    say(r && r.ok ? "Kept for the next time." : (r && r.error) || "That didn't work. Try again.", 2600);
+  }); }
 function verdictSay(r) {
   v.poke();
   nsay("verdict", "vd:" + r.id, "“" + (r.name.length > 44 ? r.name.slice(0, 43) + "…" : r.name) + "”: what did you do with it?", 180000, null, brandOfKind(r.src), "", { vd: { id: r.id, open: true, v: "" } });
@@ -1284,6 +1299,7 @@ api.onCommand((c) => {
   else if (c.type === "agent") agentSay(c.a);
   else if (c.type === "away") awaySay(c);
   else if (c.type === "verdict") verdictSay(c.r);
+  else if (c.type === "fixed") fixedSay(c.f);
   else if (c.type === "workSuggest") { const cv = CONVS.find((x) => x.id === c.id); nsay("nudge", "wf:" + c.id, "“" + String(c.title || "").slice(0, 60) + "” came back " + c.n + " times. Make it a workflow?", 15000, { label: "See it", run: () => api.openHub("workflows") }, cv ? brandOfKind(cv.src) : ""); }
   else if (c.type === "mail") { v.poke(); lastMotion = performance.now(); const m = c.m || {}; nsay("mail", "mail", (c.more ? (c.more + 1) + " new emails. First, from " : "New email from ") + m.from + ": “" + m.subject + "”", 9000, m.url ? { label: "Open", run: () => api.mailOpen(m.url) } : { label: "See", run: () => api.openHub("mail") }, m.kind === "google" ? "gmail" : m.kind === "microsoft" || m.kind === "outlook" ? "outlook" : "mail"); }
   else if (c.type === "event") { const e = c.e || {}; v.poke(); lastMotion = performance.now(); nsay("event", "ev:" + (e.title || ""), (e.inMin ? "In " + e.inMin + " min: " : "Starting now: ") + e.title + (e.where && !/^https?:/.test(e.where) ? " · " + e.where : "") + (c.focus ? ". Wrap up your focus." : "."), e.inMin ? 12000 : 20000, e.join ? { label: "Join", run: () => api.mailOpen(e.join) } : { label: "See", run: () => api.openHub("mail") }, e.brand || "calendar"); }
