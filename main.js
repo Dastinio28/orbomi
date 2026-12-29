@@ -1126,8 +1126,9 @@ async function openConversation(id) {
 let lastOpened = null;
 /* The person's AI workflows (work.js): spotted from the conversations agents.js reports, kept on this PC */
 let workSrv = null;
-const workView = () => (workSrv ? workSrv.view() : { owner: "", list: [] });
+const workView = () => { startWork(); return workSrv.view(); };
 function startWork() {
+  if (workSrv) return;
   workSrv = createWork({
     dir: app.getPath("userData"), log: (m) => updLog("work: " + m),
     onChange: (convs) => { hubSend("work", workView()); if (convs && agentSrv) { const l = agentSrv.convList(); hubSend("convs", l); if (win && !win.isDestroyed()) win.webContents.send("convs", l); } },
