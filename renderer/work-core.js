@@ -56,5 +56,32 @@ function brief(people, today) {
   return { top, more, good: people.filter((p) => !told.has(p.uid) && has(p)).length, silent: people.filter((p) => !told.has(p.uid) && !has(p)).length };
 }
 
-return { sentences: (p, today) => sentences(p, today).sort(byNeed), brief, LIMIT, AHEAD, day, noon, valid, add, gap, weekday, monday, friday, nextWork, short, dateWord, late, open, inWeek, taken, filled, asking };
+/* ---------- a person's month: four facts over 30 days, each with the list it is counted from ----------
+   Set against the 30 days before of the same person, and nobody else. No total of the four, no score. */
+const MONTH = 30;
+// how a commitment ended, and the day it counts for. Dropping it or moving it once its date is over does not erase the date
+function outcome(c, today) {
+  const miss = (c.said || []).find((s) => s.d > s.from); if (miss) return { day: miss.from, state: "missed", date: miss.from };
+  const end = c.done || c.dropped || today;
+  if (end > c.due) return { day: c.due, state: "missed", date: c.due };
+  return c.done ? { day: c.done, state: "kept", date: c.due } : c.dropped ? { day: c.dropped, state: "dropped", date: c.due } : null;
+}
+// every date that was moved or that passed: ahead when it was said on that day at the latest
+function delays(c, today) {
+  const L = (c.said || []).filter((s) => s.d > s.from || s.to > s.from).map((s) => ({ c, day: s.d > s.from ? s.from : s.d, ahead: s.d <= s.from, s }));
+  if ((c.done || c.dropped || today) > c.due) L.push({ c, day: c.due, ahead: false, s: null });
+  return L;
+}
+function facts(work, today) {
+  const at = (from, to) => {
+    const within = (d) => d >= from && d <= to, com = work.com || [], last = (a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0), R = work.res.filter((r) => within(day(r.vt))).sort((a, b) => b.vt - a.vt), used = R.filter((r) => r.v !== "toss"), fixed = R.filter((r) => r.v === "fix");
+    const ends = com.map((c) => ({ c, ...(outcome(c, today) || {}) })).filter((x) => x.day && within(x.day)).sort(last), D = com.flatMap((c) => delays(c, today)).filter((x) => within(x.day)).sort(last);
+    return { read: { n: used.length, list: used }, fixed: { n: fixed.length, list: fixed }, kept: { n: ends.filter((x) => x.state === "kept").length, of: ends.filter((x) => x.state !== "dropped").length, list: ends }, ahead: { n: D.filter((x) => x.ahead).length, of: D.length, list: D } };
+  };
+  const from = add(today, 1 - MONTH), now = at(from, today), before = at(add(from, -MONTH), add(from, -1));
+  const known = work.res.some((r) => day(r.vt) < from) || (work.com || []).some((c) => c.created < from);        // was there a month before at all?
+  return ["read", "fixed", "kept", "ahead"].map((key) => ({ key, n: now[key].n, of: now[key].of, list: now[key].list, before: known ? { n: before[key].n, of: before[key].of } : null }));
+}
+
+return { facts, outcome, delays, MONTH, sentences: (p, today) => sentences(p, today).sort(byNeed), brief, LIMIT, AHEAD, day, noon, valid, add, gap, weekday, monday, friday, nextWork, short, dateWord, late, open, inWeek, taken, filled, asking };
 });

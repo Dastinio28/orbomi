@@ -1169,6 +1169,7 @@ ipcMain.handle("work:commit", workDo((d) => workSrv.commit(obj(d))));
 ipcMain.handle("work:stuck", workDo((id, d) => { const r = workSrv.stuck(str(id), obj(d)); if (r.ok) companySync().catch(() => {}); return r; }));      // the people it concerns know at once
 ipcMain.handle("work:settle", workDo((id) => workSrv.settle(str(id))));
 ipcMain.handle("work:finish", workDo((id, on) => workSrv.finish(str(id), !!on)));
+ipcMain.handle("work:context", workDo((t) => workSrv.context(str(t))));
 ipcMain.handle("work:drop", workDo((id) => workSrv.drop(str(id))));
 ipcMain.handle("work:open", (_e, id) => openResult(str(id)).catch(() => false));
 ipcMain.handle("work:verdict", workDo((id, v) => { const r = workSrv.verdict(str(id), str(v)); if (r.ok && r.conv) convViewed(r.conv); return r; }));

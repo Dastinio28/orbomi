@@ -43,6 +43,7 @@ const slip = W.commit({ title: "Typo", due: "2027-01-08" }).id; W.drop(slip); ch
 
 /* ---- what leaves the PC ---- */
 const S = W.share(); check("shared: the title, the number, the dates, what was said. No workflow list, no folder, no tool", S.com.every((x) => Object.keys(x).every((k) => ["id", "title", "n", "due0", "due", "created", "done", "dropped", "said"].includes(k))) && !/"p"|claude/.test(JSON.stringify(S)));
+W.context("Off on   Fridays."); check("the context goes with it, in the person's words", W.share().ctx.text === "Off on Fridays." && W.view().ctx.d === "2027-01-05"); W.context(" "); check("and leaves when it is emptied", !("ctx" in W.share()));
 check("the same boxes on both sides", K.filled(S, S.com.find((x) => x.id === a)).length === 3 && K.filled(S, S.com.find((x) => x.id === c)).length === C(c).made);
 
 /* ---- the demo tells the same story whatever the day ---- */

@@ -30,6 +30,7 @@ A Windows desktop focus companion built with Electron: an animated 3D mascot (th
 | `media.js` | Playlist play/pause through Windows SMTC (PowerShell) |
 | `renderer/work-core.js` | The rules of workflows and commitments (days, weeks, boxes), pure functions shared by `work.js`, the app and the demo: count here, nowhere else |
 | `renderer/hub-brief.js` | The point of the morning on Today: three sentences from fixed templates (`work-core.js`), and for each person the ones written about them |
+| `renderer/hub-people.js` | A person's month: four facts counted by `work-core.js`, each with its list, and their own context. No score, no sort, no export, no comparison between people: keep it that way |
 | `renderer/hub-week.js` | The week's commitments: three at most, "I'm stuck", the evening wrap-up. Kept by `work.js` |
 | `company.js`, `renderer/hub-company.js` | A company: named accounts, three roles (employee, manager, leadership), one-time invitations, who reads whose shared work (`orgs/` in `firestore.rules`). Hidden until `LIVE` is true: the rules must be deployed and anonymous sign-in turned on first |
 | `demo.js` | `npm run demo` / `npm run demo:employee`: a made-up company of 12 people and 8 workflows, played through `work.js`. Its own folder and port, nothing sent |
@@ -61,7 +62,7 @@ node tools/work-test.js    # workflows, without the app
 node tools/work-ui-test.js # workflows in the real app, real clicks (Playwright, see tools/app-rig.js)
 node tools/verdict-ui-test.js # checked, fixed, tossed: her bubble, the board, the keyboard, a restart
 node tools/lastfix-ui-test.js # what fixed it: fails, works again, fails again
-node tools/core-test.js    # the sentences of the morning, as pure rules
+node tools/core-test.js    # the sentences of the morning and the four facts, as pure rules
 node tools/week-test.js    # the week's commitments, without the app
 node tools/week-ui-test.js # the same with real clicks
 node tools/company-test.js # accounts and rules, on the Firebase emulators (firebase CLI and Java)

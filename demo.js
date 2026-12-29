@@ -57,6 +57,12 @@ const WEEK = {
   victor: [["Delay notices, north route", "delay", 4, ["ok", "ok", "ok"], 3]],
   hannah: [["Tender summaries, three files", "tender", 3, ["fix", "fix"], 4]]
 };
+// what three of them want known when their month is read
+const CONTEXT = {
+  nadia: "The holiday backlog came on top of the reports from mid-month. Support first, reports the week after.",
+  tom: "Two suppliers still send the old contract template: those drafts always need fixes.",
+  emma: "Off on Fridays since the start of the month."
+};
 const WAITS = ["Waiting for the client's figures", "The source file came late", "One more round of corrections", "Waiting for a signature"];
 
 /* one person's Orbomi, lived day by day through work.js */
@@ -92,6 +98,7 @@ function live(p, at, dir) {
     verdicts.forEach((v, i) => { const t = T(back(5 - Math.floor((i * 5) / verdicts.length)), 9.6 + (i % 4) * 1.7 + rnd()); on(t, () => run(k, t, v)); });
     if (said) c.stuck(T(back(1), 17.5), { text: said[0], due: fwd(due + said[1]), ask: said[2] });
   }
+  if (CONTEXT[id]) on(T(back(3), 17), () => { clock = T(back(3), 17); W.context(CONTEXT[id]); });
   plan.sort((x, y) => x[0] - y[0]).forEach((x) => x[1]());
   clock = at; return { W, run, made, set: (t) => { clock = t; }, today, at };
 }

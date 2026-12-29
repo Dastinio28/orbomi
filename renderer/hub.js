@@ -119,7 +119,7 @@ const GROUPS = [
   { id: "tasks", name: "Tasks", views: [["tasks", "Tasks"]] },
   { id: "agents", name: "Agents", views: [["agents", "Agents"]] },
   { id: "inbox", name: "Inbox", views: [["mail", "Mail and calendar"]] },
-  { id: "week", name: "Week", views: [["review", "Week"]] },
+  { id: "week", name: "Week", views: [["review", "Week"], ["people", "People"]] },
   { id: "settings", name: "Settings", views: [["orbomi", WEB ? "Look" : "Size and look"], ["behavior", "Behavior"], ["phone", "Phone and sharing"], ["team", "Team"], ["company", "Company"]] }
 ];
 const VIEW_ALIAS = { week: "review", calendar: "mail", look: "orbomi", size: "orbomi", appearance: "orbomi", shortcuts: "behavior", sharing: "phone", overview: "home" };
@@ -132,6 +132,7 @@ function viewOk(v) {
   const sec = $(`.view[data-view="${v}"]`);
   if (!sec || (WEB && sec.classList.contains("desk-only"))) return false;
   if (v === "company") return !!CO;
+  if (v === "people") return !!(CO && CO.me);
   return v !== "team" || !!(TEAM || JOINING || teamShown);
 }
 const groupViews = (g) => g.views.filter((x) => viewOk(x[0]));
@@ -155,7 +156,7 @@ function renderSubnav() {
   $$(".nav [data-grp]").forEach((b) => { b.hidden = !groupViews(GROUPS.find((x) => x.id === b.dataset.grp)).length; });
   box.hidden = list.length < 2;
   box.setAttribute("aria-label", g.name);
-  const sig = g.id + ":" + list.map((x) => x[0]).join(","), fresh = box.dataset.sig !== sig;
+  const sig = g.id + ":" + list.map((x) => x.join("=")).join(","), fresh = box.dataset.sig !== sig;
   if (fresh) {
     box.dataset.sig = sig; $$("[data-sub]", box).forEach((b) => b.remove());
     for (const [v, name] of list) {
@@ -875,7 +876,7 @@ function badgeAgents() {
 window.OrbomiHub = {
   $, $$, api, WEB, toast, react, say, go, esc, ago, dur, copy, logoHtml: (...a) => logoHtml(...a), srcName: (k) => CV_SRC[k] || k || "",
   view: () => view, convs: () => CV, board: () => boardItems(), pick: (id) => { cvSel = id; }, poke: () => hero.v.poke(), renderConvs: () => renderConvs(), openOne: (c) => openOne(c), data: {},
-  company: (c) => { const had = JSON.stringify(CO); CO = c && c.on ? c : null; if (JSON.stringify(CO) === had) return; if (!viewOk(view)) go("home"); else { renderSubnav(); moveInd(); } if (window.OrbomiHub.co) window.OrbomiHub.co.paint(CO); if (window.OrbomiHub.brief) window.OrbomiHub.brief.paint(); },
+  company: (c) => { const had = JSON.stringify(CO); CO = c && c.on ? c : null; GROUPS.find((g) => g.id === "week").views[1][1] = CO && CO.me && CO.me.role === "employee" ? "My month" : "People"; if (JSON.stringify(CO) === had) return; if (!viewOk(view)) go("home"); else { renderSubnav(); moveInd(); } if (window.OrbomiHub.co) window.OrbomiHub.co.paint(CO); if (window.OrbomiHub.brief) window.OrbomiHub.brief.paint(); },
   me: () => CO,
   tab: (v) => { cvView = v; $$("[data-cvv]").forEach((x) => x.setAttribute("aria-checked", String(x.dataset.cvv === v))); renderConvs(); }
 };

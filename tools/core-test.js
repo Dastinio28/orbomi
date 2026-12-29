@@ -34,4 +34,20 @@ check("the nearest date first", kinds(K.brief([P("a", "A", [com("1", { due: "202
     for (const s of B.top) { const w = D.lives[s.uid].W, own = w.view().commits.find((c) => c.id === s.c.id); if (own.made !== s.results.length || w._data().results.filter((r) => r.k === s.c.id && r.v !== "toss").length !== s.results.length) bad.push(key + " count " + s.uid); }
   }
   check("thirty mornings, the same three sentences, the same figures as each person's own file", !bad.length, bad.slice(0, 3).join(" | ")); console.log(first.top.map((s) => "      " + s.text).join("\n")); }
+
+/* ---- four facts, counted again by hand ---- */
+const at = (d, h = 12) => K.noon(d) + (h - 12) * 36e5, r = (d, v) => ({ w: "w", t: at(d), v, vt: at(d) }), F = (w, d = today) => Object.fromEntries(K.facts({ wf: [], res: [], com: [], ...w }, d).map((f) => [f.key, f]));
+{ const f = F({ res: [r("2026-12-29", "ok"), r("2026-11-30", "fix"), r("2026-11-29", "ok"), r("2026-10-31", "fix"), r("2026-10-30", "ok"), r("2026-12-10", "toss")] });
+  check("30 days to the day, 30 before: Tossed is not used, so not counted", f.read.n === 2 && f.fixed.n === 1 && f.read.before.n === 2 && f.fixed.before.n === 1, JSON.stringify(f.read.before)); }
+check("no month before: nothing to compare with", F({ res: [r("2026-12-29", "ok")] }).read.before === null);
+{ const c = (o) => com("x", { created: "2026-12-07", due0: "2026-12-11", due: "2026-12-11", ...o }), k = (o) => { const f = F({ com: [c(o)] }); return [f.kept.n, f.kept.of, f.ahead.n, f.ahead.of].join(); };
+  check("done by its date: kept, no delay", k({ done: "2026-12-11" }) === "1,1,0,0"); check("done after it: not kept, not said", k({ done: "2026-12-14" }) === "0,1,0,1"); check("still open after it: the same", k({}) === "0,1,0,1");
+  check("moved before the date, then done: kept, said ahead", k({ due: "2026-12-16", done: "2026-12-15", said: [say("2026-12-11", "2026-12-11", "2026-12-16")] }) === "1,1,1,1"); check("moved once it was over: not kept, not ahead, counted once", k({ due: "2026-12-16", done: "2026-12-15", said: [say("2026-12-12", "2026-12-11", "2026-12-16")] }) === "0,1,0,1");
+  check("moved, then passed anyway: one said, one not", k({ due: "2026-12-16", said: [say("2026-12-10", "2026-12-11", "2026-12-16")] }) === "0,1,1,2"); check("a decision asked on the same date is no delay", k({ done: "2026-12-11", said: [say("2026-12-09", "2026-12-11", "2026-12-11", { ask: 1 })] }) === "1,1,0,0");
+  check("dropped ahead: listed, not counted", k({ dropped: "2026-12-09" }) === "0,0,0,0" && F({ com: [c({ dropped: "2026-12-09" })] }).kept.list.length === 1); check("dropping it once its date is over does not erase it", k({ dropped: "2026-12-14" }) === "0,1,0,1"); check("not over yet: not counted", F({ com: [c({ due: today })] }).kept.of === 0 && F({ com: [c({ due: today, done: today })] }).kept.n === 1); }
+{ const D = build(at(today)), bad = [];
+  for (const m of D.members) { const w = D.lives[m.uid].W.share(), f = F(w), lo = "2026-11-30", inW = w.res.filter((x) => K.day(x.vt) >= lo), pre = w.res.filter((x) => K.day(x.vt) < lo && K.day(x.vt) >= "2026-10-31");
+    if (f.read.n !== inW.filter((x) => x.v !== "toss").length || f.fixed.n !== inW.filter((x) => x.v === "fix").length || f.read.before.n !== pre.filter((x) => x.v !== "toss").length || f.read.n !== f.read.list.length || f.fixed.n !== f.fixed.list.length) bad.push(m.uid + " results");
+    if (f.kept.n !== f.kept.list.filter((x) => x.state === "kept").length || f.kept.of !== f.kept.list.filter((x) => x.state !== "dropped").length || f.ahead.n !== f.ahead.list.filter((x) => x.ahead).length || f.ahead.of !== f.ahead.list.length) bad.push(m.uid + " commitments"); }
+  check("the demo's twelve people: every fact is the length of its list", !bad.length, bad.join()); check("no result in two facts by mistake, no total, no score", Object.keys(K.facts({ wf: [], res: [], com: [] }, today)[0]).join() === "key,n,of,list,before"); }
 process.exit(T.end());

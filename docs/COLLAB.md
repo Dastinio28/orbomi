@@ -12,6 +12,7 @@ Update this file in your first and last commit of each task (see `AGENTS.md`). O
 | dastan/company-accounts | Dastan | Workflows, 4 of 7: named accounts and three roles, off until the rules are deployed; a demo company of 12 people | `company.js`, `demo.js`, `firestore.rules`, `main.js`, `preload.js`, `team.js`, `renderer/hub*`, `renderer/hub-company.js` |
 | dastan/week-commitments | Dastan | Workflows, 5 of 7: three commitments a week, filled by signed results, "I'm stuck" with a line and a date | `work.js`, `renderer/work-core.js`, `renderer/hub-week.js`, `demo.js`, `main.js`, `preload.js`, `renderer/hub*`, `renderer/app.js` |
 | dastan/morning-brief | Dastan | Workflows, 6 of 7: the Today page of the leadership says the morning in three sentences, each one unfolds to its signed results | `renderer/work-core.js`, `renderer/hub-brief.js`, `renderer/hub*` |
+| dastan/person-facts | Dastan | Workflows, 7 of 7: a person's month, four facts over 30 days that unfold to their lists, and the context the person writes. Same page for the person and those they answer to, nobody is compared or sorted | `renderer/work-core.js`, `renderer/hub-people.js`, `work.js`, `demo.js`, `main.js`, `preload.js`, `renderer/hub*`, `renderer/app.js` |
 
 ## Ideas / to do
 
