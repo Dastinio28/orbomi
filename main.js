@@ -1,4 +1,5 @@
 "use strict";
+const DEMO = require("./demo.js").early(process.argv, process.env);          // --demo: a made-up company, its own data (first line: what follows reads the environment)
 const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, clipboard, shell, powerMonitor, safeStorage, Notification, nativeTheme } = require("electron");
 const path = require("path");
 const fs = require("fs");
@@ -12,6 +13,7 @@ const VSync = require("./renderer/sync-core.js");
 const Quiet = require("./quiet.js"), Media = require("./media.js"), Team = require("./team.js"), Review = require("./review.js");
 const { createAgents } = require("./agents.js");
 const { createWork } = require("./work.js");
+const Company = require("./company.js");
 const { createDesktop } = require("./desktop.js");
 const { createMail } = require("./mail.js");
 const Perf = require("./perf.js");
@@ -939,7 +941,7 @@ ipcMain.on("hub:open", (_e, view) => openHub(typeof view === "string" ? view : u
 /* ---------- IPC: the app ---------- */
 ipcMain.handle("hub:load", () => ({
   settings: settings(), focusMin: store.focusMin || 25, tasks: store.tasks || [], stats: statsView(), focus: focusState,
-  awake: !sleeping, autostart: autostart(), version: VERSION, welcome: hubWelcome, askTeam: teamUnasked(), view: hubView, sync: syncInfo(), update: updateState,
+  company: companyView(), awake: !sleeping, autostart: autostart(), version: VERSION, welcome: hubWelcome, askTeam: teamUnasked(), view: hubView, sync: syncInfo(), update: updateState,
   mode: store.mode || null, team: teamInfo(), join: pendingJoin, agents: agentsStatus(), keys: { keys: settings().keys, errors: keyErrors },
   convs: agentSrv ? agentSrv.convList() : [], convOpen: takeConvOpen(), work: workView(),
   quietCatalog: Quiet.CATALOG.map((c) => ({ id: c.id, name: c.name })), music: Media.UI, musicState: musicView(),
@@ -1110,6 +1112,7 @@ async function openConversation(id) {
 // a run of a workflow was opened: her bubble keeps the three answers at hand (checked, fixed, tossed)
 function askVerdict(r) { if (r && settings().agentBubbles) setTimeout(() => cmd({ type: "verdict", r }), 1200); }
 async function openPlace(c) {
+  if (DEMO) return true;                                                              // made-up conversations: there is nothing to open
   if (CHAT_KINDS.has(c.src)) {
     if (c.win && deskSrv && deskSrv.focus(c.win)) return true;                       // its desktop app window, back in front
     if (c.url && OPEN_OK.test(c.url)) { shell.openExternal(c.url); return true; }
@@ -1145,7 +1148,8 @@ function startWork() {
   if (workSrv) return;
   workSrv = createWork({
     dir: app.getPath("userData"), log: (m) => updLog("work: " + m),
-    onChange: (convs) => { hubSend("work", workView()); if (convs && agentSrv) { const l = agentSrv.convList(); hubSend("convs", l); if (win && !win.isDestroyed()) win.webContents.send("convs", l); } },
+    me: () => (companySrv && (companySrv.view() || {}).me || {}).name || "",
+    onChange: (convs) => { hubSend("work", workView()); companySoon(); if (convs && agentSrv) { const l = agentSrv.convList(); hubSend("convs", l); if (win && !win.isDestroyed()) win.webContents.send("convs", l); } },
     onFixed: (f) => { if (settings().agentBubbles) setTimeout(() => cmd({ type: "fixed", f }), 2500); },
     onSuggest: (s) => { if (settings().agentBubbles) setTimeout(() => cmd({ type: "workSuggest", id: s.id, n: s.n, title: s.title }), 1500); }
   });
@@ -1162,6 +1166,37 @@ ipcMain.handle("work:fix", workDo((id, text) => workSrv.fix(str(id), str(text)))
 ipcMain.handle("work:skipfix", workDo((id) => workSrv.skipFix(str(id))));
 ipcMain.handle("work:open", (_e, id) => openResult(str(id)).catch(() => false));
 ipcMain.handle("work:verdict", workDo((id, v) => { const r = workSrv.verdict(str(id), str(v)); if (r.ok && r.conv) convViewed(r.conv); return r; }));
+
+/* A company: named accounts, three roles, what each person shares (company.js). Shown once company.js says it is live, in the demo and in the tests */
+let companySrv = null, companyWorks = {}, companyTimer = null;
+const EMU = process.env.ORBOMI_USERDATA && /^127\.0\.0\.1:\d+,127\.0\.0\.1:\d+$/.test(process.env.ORBOMI_EMU || "") ? process.env.ORBOMI_EMU.split(",") : null;
+function companyStart() {
+  if (companySrv) return;
+  companySrv = DEMO ? require("./demo.js").demoCompany(DEMO.who, DEMO.D) : Company.createCompany({
+    load: () => store.company || null, save: (c) => { if (c) store.company = c; else delete store.company; saveStore(); }, enc, dec, log: (m) => updLog(m), emu: EMU && { fs: EMU[0], auth: EMU[1], project: "demo-orbomi" }
+  });
+}
+function companyView() { companyStart(); const v = companySrv.view(); return v || Company.LIVE || EMU ? { on: true, demo: !!DEMO, ...(v || {}) } : null; }
+// my own part is read here, never from the server: what I see of myself is what I share
+function companyPeople() { const v = companySrv && companySrv.view(); return v ? v.members.filter((m) => v.mine.includes(m.uid)).map((m) => ({ ...m, work: m.uid === v.uid ? workSrv.share() : companyWorks[m.uid] || null })) : []; }
+const companyTell = () => { hubSend("company", companyView()); hubSend("people", companyPeople()); };
+function companySoon() { if (!companySrv || !companySrv.view()) return; hubSend("people", companyPeople()); clearTimeout(companyTimer); companyTimer = setTimeout(() => companySrv.push(workSrv.share()).catch(() => {}), EMU ? 300 : 15000); }
+async function companySync() {
+  if (!companySrv || !companySrv.view()) return;
+  await companySrv.refresh(); if (!companySrv.view()) { companyWorks = {}; companyTell(); return; }
+  await companySrv.push(workSrv.share()); companyWorks = await companySrv.pull(); companyTell();
+}
+const companyDo = (f) => async (_e, ...a) => { try { companyStart(); const r = await f(...a); if (r && r.ok) { companySync().catch(() => {}); companyTell(); } return r; } catch (e) { updLog("company: " + e.message); return { ok: false, error: "That didn't work. Try again." }; } };
+ipcMain.handle("company:get", () => companyView());
+ipcMain.handle("company:people", async (_e, fresh) => { if (fresh) await companySync().catch(() => {}); return companyPeople(); });
+ipcMain.handle("company:shared", () => JSON.stringify(workSrv ? workSrv.share() : {}, null, 1));
+ipcMain.handle("company:create", companyDo((name, me) => companySrv.create(str(name), str(me))));
+ipcMain.handle("company:join", companyDo((code) => companySrv.join(str(code))));
+ipcMain.handle("company:leave", companyDo(() => companySrv.leave()));
+ipcMain.handle("company:invite", companyDo((d) => companySrv.invite(d && typeof d === "object" ? d : {})));
+ipcMain.handle("company:member", companyDo((uid, d) => companySrv.setMember(str(uid), d && typeof d === "object" ? d : {})));
+ipcMain.handle("company:remove", companyDo((uid) => companySrv.remove(str(uid))));
+setInterval(() => companySync().catch(() => {}), 10 * 60000);
 
 function startAgents() {
   startWork();
@@ -1204,6 +1239,7 @@ function startAgents() {
     envChanged: () => { try { return (NATIVE || require("./native.js").native).envChanged(); } catch (_) { return false; } }
   });
   hubSend("work", workView());
+  companyStart(); setTimeout(() => companySync().catch(() => {}), DEMO || EMU ? 300 : LOGIN ? 40000 : 6000);
   agentSrv.start().then((r) => {
     if (!r.ok) updLog("agents: server not started");
     setTimeout(startDesk, LOGIN ? 20000 : 2500);

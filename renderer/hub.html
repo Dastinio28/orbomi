@@ -542,6 +542,42 @@
       </div>
     </section>
 
+    <!-- COMPANY: named accounts and roles (hub-company.js) -->
+    <section class="view desk-only" data-view="company" aria-labelledby="co-title">
+      <header class="v-head">
+        <h1 id="co-title">Your company</h1>
+        <p class="lede" id="co-lede">Everyone runs their own AI workflows. The leadership reads what comes out of them, and each person sees exactly what the leadership sees about them.</p>
+        <p class="fine" id="co-demo" hidden>This is a demo. The company, its people and their results are made up, and nothing is sent anywhere.</p>
+      </header>
+      <div class="grid two">
+        <article class="pane" id="co-out">
+          <header class="p-head"><h2>I have an invitation</h2></header>
+          <form class="copy-row" id="co-join" autocomplete="off"><input id="co-code" maxlength="80" placeholder="Paste the code you received" aria-label="Invitation code"><button type="submit" class="btn primary">Join</button></form>
+          <p class="fine err" id="co-err" role="alert"></p>
+          <h2 class="co-h2">Start a company</h2>
+          <form class="wf-form" id="co-new" autocomplete="off"><label for="co-name">Company</label><input id="co-name" maxlength="60"><label for="co-me">Your name</label><input id="co-me" maxlength="60"><span></span><button type="submit" class="btn">Start it</button></form>
+        </article>
+        <article class="pane" id="co-in" hidden>
+          <header class="p-head"><h2 id="co-n"></h2><span class="fine" id="co-count"></span></header>
+          <ul class="co-list" id="co-list"></ul>
+          <form class="co-inv" id="co-inv" autocomplete="off" hidden><h3 class="wf-h">Invite someone</h3><input id="co-who" maxlength="60" placeholder="Their name" aria-label="Their name"><select id="co-role" aria-label="Their role"></select><select id="co-mgr" aria-label="Who they answer to"></select><button type="submit" class="btn primary">Make the invitation</button></form>
+          <div class="co-made" id="co-made" hidden><p></p><div class="copy-row"><input id="co-made-c" readonly aria-label="Invitation code"><button type="button" class="btn primary" id="co-copy">Copy</button></div></div>
+          <p class="fine err" id="co-err2" role="alert"></p>
+          <button type="button" class="link soft" id="co-leave">Leave the company</button>
+        </article>
+        <article class="pane">
+          <header class="p-head"><h2>Who sees what</h2></header>
+          <ul class="plain">
+            <li><b>Your manager and the leadership:</b> the names of your workflows, what you did with each result (checked, fixed, tossed) and when.</li>
+            <li><b>You:</b> all they see about you, in the same words, at the same place.</li>
+            <li><b>Nobody:</b> what you ask an AI or what it answers, the titles of your conversations, your screen, your sites, your active time.</li>
+            <li>No score, no ranking, no comparison between people. No AI judges anyone.</li>
+          </ul>
+          <details class="co-raw"><summary>See exactly what leaves this PC</summary><pre id="co-raw" tabindex="0"></pre></details>
+        </article>
+      </div>
+    </section>
+
     <!-- PHONE AND SHARING -->
     <section class="view desk-only" data-view="phone" aria-labelledby="p-title">
       <header class="v-head">
@@ -679,5 +715,6 @@
 <script src="states.js"></script>
 <script src="hub.js"></script>
 <script src="hub-work.js"></script>
+<script src="hub-company.js"></script>
 </body>
 </html>

@@ -91,4 +91,4 @@ async function policyCode() {
   return null;
 }
 
-module.exports = { parseCode, fmtCode, fetchTeam, cleanPolicy, weekId, isoDay, pushWeek, policyCode, QUIET_IDS, DASHBOARD };
+module.exports = { PROJECT, KEY, parseCode, fmtCode, fetchTeam, cleanPolicy, weekId, isoDay, pushWeek, policyCode, QUIET_IDS, DASHBOARD };

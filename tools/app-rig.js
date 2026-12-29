@@ -17,14 +17,14 @@ function checker() {
 }
 async function until(f, ms = 8000, step = 120) { const t0 = Date.now(); for (;;) { const v = await f(); if (v) return v; if (Date.now() - t0 > ms) return v; await sleep(step); } }
 
-async function start({ out, name = "app", port = 47897, store = {}, env = {}, args = [], again = null, size = [1240, 860] }) {
+async function start({ out, name = "app", port = 47897, store = {}, env = {}, args = [], again = null, demo = "", size = [1240, 860] }) {
   const base = again || path.join(out, name + "-" + Date.now()), dir =          // again: the folder of an earlier start, to close and reopen
     (n) => { const d = path.join(base, n); fs.mkdirSync(d, { recursive: true }); return d; };
-  const data = dir("data"), file = path.join(data, "orbomi.json");
-  if (!again) fs.writeFileSync(file, JSON.stringify(Object.assign({ onboarded: true, tourDone: true, mode: "individual", settings: { hideInShares: false, theme: "light", wrapAt: "", quiet: false, deskChats: false, agentToast: false } }, store)));
+  const tag = String(port), data = demo ? path.join(os.tmpdir(), "orbomi-demo-" + (demo === "employee" ? "nadia" : "claire") + tag, "data") : dir("data"), file = path.join(data, "orbomi.json");
+  if (!again && !demo) fs.writeFileSync(file, JSON.stringify(Object.assign({ onboarded: true, tourDone: true, mode: "individual", settings: { hideInShares: false, theme: "light", wrapAt: "", quiet: false, deskChats: false, agentToast: false } }, store)));
   const app = await playwright()._electron.launch({
-    executablePath: process.env.ELECTRON || path.join(ROOT, "node_modules", "electron", "dist", "electron.exe"), args: [ROOT, ...args],
-    env: { ...process.env, ORBOMI_USERDATA: data, ORBOMI_CLI_DIR: dir("cli"), ORBOMI_CLAUDE_DIR: dir("claude"), ORBOMI_CODEX_DIR: dir("codex"), ORBOMI_AGENT_PORT: String(port), ORBOMI_SELFTEST: "", ORBOMI_RIG: "1", ...env }
+    executablePath: process.env.ELECTRON || path.join(ROOT, "node_modules", "electron", "dist", "electron.exe"), args: [ROOT, ...(demo ? ["--demo=" + demo] : []), ...args],
+    env: { ...process.env, ORBOMI_USERDATA: data, ORBOMI_CLI_DIR: dir("cli"), ORBOMI_CLAUDE_DIR: dir("claude"), ORBOMI_CODEX_DIR: dir("codex"), ORBOMI_AGENT_PORT: String(port), ORBOMI_SELFTEST: "", ORBOMI_RIG: "1", ORBOMI_DEMO_TAG: tag, ...env }
   });
   // nothing opens on this PC during a test: what would have opened is kept, for the test to read
   await app.evaluate(({ shell }) => { global.__opened = []; shell.openExternal = async (u) => { global.__opened.push(String(u)); }; shell.openPath = async (p) => { global.__opened.push(String(p)); return ""; }; });
