@@ -1,5 +1,6 @@
 "use strict";
-/* The AI workflows a person runs, spotted from what they already do. Kept in workflows.json, on this PC only.
+/* The AI workflows a person runs, spotted from what they already do. Kept in workflows.json, on this PC.
+   Only a member of a company shares a part of it, the one share() gives.
    What goes in the file: the name the person gave, the tool, the folder, who answers for it, who checks it, counters and times.
    What never goes in: what was asked or answered, and the titles of conversations. To see that a request came back, each
    title is reduced to short fingerprints of its words (salted, cut to 6 characters): two titles can be compared, not read back.
@@ -44,6 +45,7 @@ function createWork(opts) {
   /* ---------- the file ---------- */
   const fresh = () => ({ v: 1, salt: crypto.randomBytes(12).toString("hex"), workflows: [], seen: [], no: [], results: [], owner: "" });
   function load() {
+    if (opts.memory) { D = fresh(); return; }
     let raw = ""; try { raw = fs.readFileSync(file(), "utf8"); } catch (_) { D = fresh(); return; }
     try {
       const j = JSON.parse(raw); if (!j || typeof j !== "object" || !/^[a-f0-9]{24}$/.test(j.salt)) throw new Error("shape");
@@ -53,7 +55,7 @@ function createWork(opts) {
     if (trim()) save("load");
   }
   function write() {
-    clearTimeout(timer); timer = null;
+    clearTimeout(timer); timer = null; if (opts.memory) return;                       // the demo's other people live in memory only
     try { fs.mkdirSync(opts.dir, { recursive: true }); const tmp = file() + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(D)); fs.renameSync(tmp, file()); } catch (e) { log("workflows " + e.message); }
   }
   // changed(true): what is shown next to the conversations changed too (agents.js sends them itself after an event)
@@ -240,6 +242,13 @@ function createWork(opts) {
     L.w = null; recall(L); L.sug = null; save(); return true;
   }
 
+  /* ---------- what a member of a company shares (company.js): the names of their workflows, what they did with each result,
+     and when. Nothing else is in it: no tool, no folder, no title, not even the results they have not signed ---------- */
+  function share() {
+    const t = now(), from = t - KEEP_DAYS * DAY;
+    return { v: 1, t, wf: D.workflows.map((w) => ({ id: w.id, name: w.name })), res: D.results.filter((r) => r.v && r.t > from && byId(r.w)).slice(-3000).map((r) => ({ w: r.w, t: r.t, v: r.v, vt: r.vt })) };
+  }
+
   /* ---------- the Workflows page ---------- */
   function view() {
     const t = now(), from = t - SEEN_DAYS * DAY;
@@ -257,6 +266,6 @@ function createWork(opts) {
   }
 
   load();
-  return { touch, forget, rename, of, opened, openedResult, verdict, refOf, fix, skipFix, create, decline, update, remove, detach, view, flush: () => { if (timer) write(); }, _data: () => D };
+  return { touch, forget, rename, of, opened, openedResult, verdict, refOf, fix, skipFix, create, decline, update, remove, detach, view, share, flush: () => { if (timer) write(); }, _data: () => D };
 }
 module.exports = { createWork, words, alike };

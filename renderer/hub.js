@@ -120,16 +120,18 @@ const GROUPS = [
   { id: "agents", name: "Agents", views: [["agents", "Agents"]] },
   { id: "inbox", name: "Inbox", views: [["mail", "Mail and calendar"]] },
   { id: "week", name: "Week", views: [["review", "Week"]] },
-  { id: "settings", name: "Settings", views: [["orbomi", WEB ? "Look" : "Size and look"], ["behavior", "Behavior"], ["phone", "Phone and sharing"], ["team", "Team"]] }
+  { id: "settings", name: "Settings", views: [["orbomi", WEB ? "Look" : "Size and look"], ["behavior", "Behavior"], ["phone", "Phone and sharing"], ["team", "Team"], ["company", "Company"]] }
 ];
 const VIEW_ALIAS = { week: "review", calendar: "mail", look: "orbomi", size: "orbomi", appearance: "orbomi", shortcuts: "behavior", sharing: "phone", overview: "home" };
 const VIEW_ORDER = GROUPS.flatMap((g) => g.views.map((x) => x[0]));
 const groupOf = (v) => GROUPS.find((g) => g.views.some((x) => x[0] === v)) || GROUPS[0];
 const GLAST = {};                 // the page last open in each place
+let CO = null;                    // the company, once there is one (hub-company.js)
 let teamShown = false, JOINING = false;   // Team shows in a team, with a join link pending, or once asked for by name
 function viewOk(v) {
   const sec = $(`.view[data-view="${v}"]`);
   if (!sec || (WEB && sec.classList.contains("desk-only"))) return false;
+  if (v === "company") return !!CO;
   return v !== "team" || !!(TEAM || JOINING || teamShown);
 }
 const groupViews = (g) => g.views.filter((x) => viewOk(x[0]));
@@ -755,6 +757,7 @@ if (window.ResizeObserver) new ResizeObserver(fitSoon).observe($(".side-foot"));
 /* ---------- Start ---------- */
 api.hubLoad().then((d) => {
   window.OrbomiHub.data = d; if (window.OrbomiHub.work) window.OrbomiHub.work.load(d);
+  if (d.company) window.OrbomiHub.company(d.company);
   if (d.perf) { PERF = d.perf; PF.set(PERF.level); }
   SET = d.settings || {}; TASKS = d.tasks || []; STATS = d.stats || STATS; FST = d.focus || FST; AWAKE = d.awake !== false; AUTOSTART = !!d.autostart;
   applyTheme(); DAY = d.day || null; SLOT = d.slot || null;
@@ -872,6 +875,8 @@ function badgeAgents() {
 window.OrbomiHub = {
   $, $$, api, WEB, toast, react, say, go, esc, ago, dur, copy, logoHtml: (...a) => logoHtml(...a), srcName: (k) => CV_SRC[k] || k || "",
   view: () => view, convs: () => CV, board: () => boardItems(), pick: (id) => { cvSel = id; }, poke: () => hero.v.poke(), renderConvs: () => renderConvs(), openOne: (c) => openOne(c), data: {},
+  company: (c) => { const had = JSON.stringify(CO); CO = c && c.on ? c : null; if (JSON.stringify(CO) === had) return; if (!viewOk(view)) go("home"); else { renderSubnav(); moveInd(); } if (window.OrbomiHub.co) window.OrbomiHub.co.paint(CO); },
+  me: () => CO,
   tab: (v) => { cvView = v; $$("[data-cvv]").forEach((x) => x.setAttribute("aria-checked", String(x.dataset.cvv === v))); renderConvs(); }
 };
 
@@ -1024,6 +1029,7 @@ function renderConvs(list) {
   if (WK && WK.show(cvView === "workflows")) { badgeAgents(); return; }                    // the Workflows tab draws its own list and sheet (hub-work.js)
   $("#cv-board").hidden = cvView !== "board"; $("#cv-projects").hidden = cvView !== "projects";
   const none = !items.length && cvFilter !== "chats" && !CV.length && !(AG.list || []).length;
+  $("#cv-pane").classList.toggle("has-wf", !!(WK && WK.any()));                            // no conversation this hour: the workflows stay one click away
   $("#cv-pane").classList.toggle("empty", none); $("#cv-pane").parentElement.classList.toggle("empty", none); $("#ag-legend").hidden = none; $("#cv-sheet").hidden = none;
   if (none) agentsEmpty(board);
   else if (!items.length) {

@@ -92,6 +92,18 @@ contextBridge.exposeInMainWorld("orbomi", {
   workFix: (id, text) => ipcRenderer.invoke("work:fix", id, text),
   workSkipFix: (id) => ipcRenderer.invoke("work:skipfix", id),
   workVerdict: (id, v) => ipcRenderer.invoke("work:verdict", id, v),
+  /* a company: named accounts, three roles, what each person shares (company.js) */
+  onCompany: (cb) => on("company", cb),
+  onPeople: (cb) => on("people", cb),
+  companyGet: () => ipcRenderer.invoke("company:get"),
+  companyPeople: (fresh) => ipcRenderer.invoke("company:people", fresh),
+  companyShared: () => ipcRenderer.invoke("company:shared"),
+  companyCreate: (name, me) => ipcRenderer.invoke("company:create", name, me),
+  companyJoin: (code) => ipcRenderer.invoke("company:join", code),
+  companyLeave: () => ipcRenderer.invoke("company:leave"),
+  companyInvite: (d) => ipcRenderer.invoke("company:invite", d),
+  companyMember: (uid, d) => ipcRenderer.invoke("company:member", uid, d),
+  companyRemove: (uid) => ipcRenderer.invoke("company:remove", uid),
   /* 0.8.3: mail and calendars */
   onMail: (cb) => on("mail", cb),
   mailView: () => ipcRenderer.invoke("mail:view"),

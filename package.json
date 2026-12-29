@@ -8,6 +8,8 @@
   "private": true,
   "scripts": {
     "start": "electron .",
+    "demo": "electron . --demo",
+    "demo:employee": "electron . --demo=employee",
     "selftest": "set ORBOMI_SELFTEST=1&& electron .",
     "dist": "electron-builder --win portable --x64",
     "web": "node tools/build-web.js",
@@ -34,6 +36,8 @@
       "perf.js",
       "agents.js",
       "work.js",
+      "company.js",
+      "demo.js",
       "desktop.js",
       "mail.js",
       "oauth.json",

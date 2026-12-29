@@ -161,7 +161,7 @@ function sheet(c, box) {
 }
 
 api.onWork((v) => { if (!v || !Array.isArray(v.list)) return; W = v; if (showing) paint(); });
-H.work = { suggest, show, sheet, signs, under, form: openForm, load: (d) => { if (d && d.work) W = d.work; }, open: (id) => { if (id) sel = id; H.go("agents"); H.tab("workflows"); } };
+H.work = { any: () => W.list.length > 0, suggest, show, sheet, signs, under, form: openForm, load: (d) => { if (d && d.work) W = d.work; }, open: (id) => { if (id) sel = id; H.go("agents"); H.tab("workflows"); } };
 if (H.data.work) { W = H.data.work; H.renderConvs(); }                    // hub.js may have its data before this file is read
 Object.assign(window.__hubTest, {
   work: () => ({ list: W.list, showing, sel, sug: $("#wf-sug").hidden ? "" : $("#wf-sug p").textContent, todo: (W.todo || []).length, rows: $$("#cv-wfs .wfr b").map((b) => b.textContent), form: !$("#wf-new").hidden })

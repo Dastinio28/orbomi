@@ -28,6 +28,8 @@ A Windows desktop focus companion built with Electron: an animated 3D mascot (th
 | `native.js`, `desktop.js` | Windows-native helpers (UI Automation, ChatGPT/Claude desktop apps, Outlook) |
 | `quiet.js` | Silences Windows notifications during a focus, restores them after |
 | `media.js` | Playlist play/pause through Windows SMTC (PowerShell) |
+| `company.js`, `renderer/hub-company.js` | A company: named accounts, three roles (employee, manager, leadership), one-time invitations, who reads whose shared work (`orgs/` in `firestore.rules`). Hidden until `LIVE` is true: the rules must be deployed and anonymous sign-in turned on first |
+| `demo.js` | `npm run demo` / `npm run demo:employee`: a made-up company of 12 people and 8 workflows, played through `work.js`. Its own folder and port, nothing sent |
 | `team.js` | Team code, weekly totals in Firestore |
 | `review.js` | End-of-day review |
 | `renderer/orbomi.js` | The 3D mascot (model, rings, orbiting planets) |
@@ -56,6 +58,9 @@ node tools/work-test.js    # workflows, without the app
 node tools/work-ui-test.js # workflows in the real app, real clicks (Playwright, see tools/app-rig.js)
 node tools/verdict-ui-test.js # checked, fixed, tossed: her bubble, the board, the keyboard, a restart
 node tools/lastfix-ui-test.js # what fixed it: fails, works again, fails again
+node tools/company-test.js # accounts and rules, on the Firebase emulators (firebase CLI and Java)
+node tools/company-ui-test.js # two people, two PCs, same emulators
+node tools/demo-ui-test.js # the demo company, as its head and as an employee
 ```
 
 Windows only. To test without touching your real data, set `ORBOMI_USERDATA` to a temporary folder.

@@ -54,5 +54,81 @@ service cloud.firestore {
         allow delete: if false;
       }
     }
+
+    // A company (company.js): named accounts and three roles. Anonymous sign-in gives each PC its uid; an invitation made by the
+    // leadership for one person, used once, gives that uid a name and a role. What a person shares is read by that person,
+    // by their manager and by the leadership, and written by that person only. Nobody can list work, and nothing is public.
+    match /orgs/{org} {
+      function signedIn() { return request.auth != null; }
+      function member(uid) { return get(/databases/$(db)/documents/orgs/$(org)/members/$(uid)).data; }
+      function isMember() { return signedIn() && exists(/databases/$(db)/documents/orgs/$(org)/members/$(request.auth.uid)); }
+      function isLead() { return isMember() && member(request.auth.uid).role == 'leadership'; }
+      function orgShape(d) {
+        return d.keys().hasOnly(['name', 'owner', 'created', 'v']) && d.keys().hasAll(['name', 'owner', 'created', 'v'])
+          && d.name is string && d.name.size() >= 1 && d.name.size() <= 60 && d.owner is string && d.created is int && d.v is int;
+      }
+      function personShape(d) {
+        return d.name is string && d.name.size() >= 1 && d.name.size() <= 60
+          && d.role in ['employee', 'manager', 'leadership'] && d.manager is string && d.manager.size() <= 128;
+      }
+      allow get: if isMember();
+      allow list, delete: if false;
+      allow create: if signedIn() && org.size() == 20 && orgShape(request.resource.data) && request.resource.data.owner == request.auth.uid
+        && getAfter(/databases/$(db)/documents/orgs/$(org)/members/$(request.auth.uid)).data.role == 'leadership';
+      allow update: if isLead() && orgShape(request.resource.data)
+        && request.resource.data.owner == resource.data.owner && request.resource.data.created == resource.data.created;
+
+      match /members/{uid} {
+        function memberShape(d) {
+          return d.keys().hasOnly(['name', 'role', 'manager', 'joined', 'invite']) && d.keys().hasAll(['name', 'role', 'manager', 'joined', 'invite'])
+            && personShape(d) && d.joined is int && d.invite is string && d.invite.size() <= 24;
+        }
+        // the person who starts the company, in the same write as the company itself
+        function founder(d) {
+          return d.role == 'leadership' && d.manager == '' && d.invite == ''
+            && !exists(/databases/$(db)/documents/orgs/$(org)) && getAfter(/databases/$(db)/documents/orgs/$(org)).data.owner == uid;
+        }
+        // an invitation: the name, the role and the manager it was made with, 14 days at most, gone in the same write
+        function invited(d) {
+          let p = /databases/$(db)/documents/orgs/$(org)/invites/$(d.invite);
+          let i = get(p).data;
+          return d.invite.size() == 24 && d.name == i.name && d.role == i.role && d.manager == i.manager
+            && request.time.toMillis() < i.created + 1209600000 && !existsAfter(p);
+        }
+        allow get, list: if isMember();
+        allow create: if signedIn() && uid == request.auth.uid && memberShape(request.resource.data)
+          && (founder(request.resource.data) || invited(request.resource.data));
+        allow update: if isLead() && memberShape(request.resource.data)
+          && request.resource.data.name == resource.data.name && request.resource.data.joined == resource.data.joined && request.resource.data.invite == resource.data.invite
+          && (request.resource.data.role == 'leadership' || get(/databases/$(db)/documents/orgs/$(org)).data.owner != uid);
+        allow delete: if signedIn() && (uid == request.auth.uid || isLead()) && get(/databases/$(db)/documents/orgs/$(org)).data.owner != uid;
+      }
+
+      match /invites/{code} {
+        allow get: if signedIn() && code.size() == 24;
+        allow list: if false;
+        allow create: if isLead() && code.size() == 24
+          && request.resource.data.keys().hasOnly(['name', 'role', 'manager', 'created', 'by']) && request.resource.data.keys().hasAll(['name', 'role', 'manager', 'created', 'by'])
+          && personShape(request.resource.data) && request.resource.data.by == request.auth.uid && request.resource.data.created is int
+          && request.resource.data.created <= request.time.toMillis() + 300000;
+        allow update: if false;
+        // used: the person it was made for joins in the same write. Or taken back
+        allow delete: if isLead() || (signedIn() && !exists(/databases/$(db)/documents/orgs/$(org)/members/$(request.auth.uid))
+          && getAfter(/databases/$(db)/documents/orgs/$(org)/members/$(request.auth.uid)).data.invite == code);
+      }
+
+      match /work/{uid} {
+        function mayRead() {
+          return isMember() && (uid == request.auth.uid || member(request.auth.uid).role == 'leadership'
+            || (member(request.auth.uid).role == 'manager' && member(uid).manager == request.auth.uid));
+        }
+        allow get: if mayRead();
+        allow list: if false;
+        allow create, update: if isMember() && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(['data', 'v']) && request.resource.data.keys().hasAll(['data', 'v'])
+          && request.resource.data.data is string && request.resource.data.data.size() < 300000 && request.resource.data.v is int;
+        allow delete: if signedIn() && (uid == request.auth.uid || isLead());
+      }
+    }
   }
 }

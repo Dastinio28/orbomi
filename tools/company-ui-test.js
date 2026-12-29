@@ -1,0 +1,39 @@
+// Two people on two PCs: one starts a company and invites, the other joins and signs a result.   node tools/company-ui-test.js [folder for the pictures]
+// The real app against the Firebase emulators (tools/emulators.js), test data only.
+"use strict";
+const fs = require("fs"), path = require("path");
+const rig = require("./app-rig.js"), { emulators } = require("./emulators.js");
+const T = rig.checker(), check = T.check, { sleep, until } = rig;
+const OUT = process.argv[2] ? path.resolve(process.argv[2]) : rig.out("orbomi-company-ui-"); fs.mkdirSync(OUT, { recursive: true });
+(async () => {
+  const E = await emulators(), env = { ORBOMI_EMU: E.env };
+  const [A, B] = await Promise.all([rig.start({ out: OUT, name: "ceo", port: 47894, env }), rig.start({ out: OUT, name: "nadia", port: 47893, env })]);
+  const co = (X) => X.hub.evaluate(() => window.__hubTest.company());
+  await A.go("company"); check("the page is there", await A.hub.isVisible("#co-out"));
+  await A.hub.click("#co-new button"); await until(async () => (await A.hub.textContent("#co-err")) !== ""); check("two names are needed", /name/.test(await A.hub.textContent("#co-err")));
+  await A.hub.fill("#co-name", "Harborline"); await A.hub.fill("#co-me", "Claire Fontaine"); await A.shot("1-start"); await A.hub.press("#co-me", "Enter");
+  let c = await until(async () => { const x = await co(A); return x && x.me ? x : null; }, 15000); check("started from the keyboard", c && c.name === "Harborline" && c.me.role === "leadership", c && c.me.name);
+  await A.hub.fill("#co-who", "Nadia Karim"); await A.hub.click("#co-inv button"); const code = await until(() => A.hub.inputValue("#co-made-c"), 10000); check("an invitation to copy", /^\w{4}(-\w{4}){10}$/.test(code), code); await A.shot("2-invited");
+
+  await B.go("company"); await B.hub.fill("#co-code", code); await B.hub.click("#co-join button"); c = await until(async () => { const x = await co(B); return x && x.me ? x : null; }, 15000);
+  check("Nadia joins under her name", c && c.me.name === "Nadia Karim" && c.me.role === "employee"); check("she can't invite or change a role", !(await B.hub.isVisible("#co-inv")) && !(await B.hub.locator("#co-list select").count())); await B.shot("3-joined");
+
+  /* ---- one result, signed on her PC, read on the other ---- */
+  await B.go("agents"); await B.run("11111111-1111-4111-8111-111111111111", "C:\\clients\\client-atlas", "Weekly client report, 14 December"); await sleep(500);
+  await B.hub.locator("#cv-sheet .btn", { hasText: "Make it a workflow" }).click(); await sleep(300); await B.hub.fill("#wf-name", "Client report"); await B.hub.click("#wf-go"); await sleep(500);
+  await B.hub.click('[data-cvv="board"]'); await sleep(300); await B.hub.click("#cv-sheet .sh-open"); await until(async () => (await B.hub.locator('#cv-sheet .vd-b[data-v="fix"]:not(:disabled)').count()) === 1); await B.hub.click('#cv-sheet .vd-b[data-v="fix"]'); await sleep(1500);
+  const seen = await until(async () => { const L = await A.hub.evaluate(() => window.orbomi.companyPeople(true)); const n = L.find((m) => m.name === "Nadia Karim"); return n && n.work && n.work.res.length ? n : null; }, 12000, 500);
+  check("the leadership reads it: the name of the workflow, Fixed, when", seen && seen.work.wf[0].name === "Client report" && seen.work.res[0].v === "fix", seen && JSON.stringify(seen.work));
+  check("nothing else left her PC", seen && Object.keys(seen.work).join() === "v,t,wf,res" && Object.keys(seen.work.wf[0]).join() === "id,name" && Object.keys(seen.work.res[0]).join() === "w,t,v,vt" && !/atlas|weekly|december|claude|1111/i.test(JSON.stringify(seen.work)));
+  await B.go("company"); await B.hub.click(".co-raw summary"); await sleep(400); check("she can read exactly that", /"name": "Client report"/.test(await B.hub.textContent("#co-raw")) && /"v": "fix"/.test(await B.hub.textContent("#co-raw"))); await B.shot("4-shared");
+  check("she reads herself only", (await B.hub.evaluate(() => window.orbomi.companyPeople(true))).map((m) => m.name).join() === "Nadia Karim");
+
+  /* ---- a role changes, someone is removed ---- */
+  await A.go("company"); await until(async () => (await A.hub.locator("#co-list li").count()) === 2); await A.hub.locator('#co-list select[aria-label="Role of Nadia Karim"]').selectOption("manager"); await until(async () => (await co(A)).members.some((m) => m.name === "Nadia Karim" && m.role === "manager"), 8000);
+  check("a role changes from the list", (await co(A)).members.some((m) => m.name === "Nadia Karim" && m.role === "manager")); await sleep(300); check("nothing wider than the page", (await A.wide()) <= 0 && (await B.wide()) <= 0); await A.shot("5-people");
+  const rm = A.hub.locator("#co-list li .link", { hasText: "Remove" }); await rm.click(); await sleep(100); await A.hub.locator("#co-list li .link").click(); await until(async () => (await co(A)).members.length === 1, 8000); check("removed, after a second click", (await co(A)).members.length === 1);
+  await B.hub.evaluate(() => window.orbomi.companyPeople(true)); check("her Orbomi goes back to her alone", (await until(async () => { const x = await co(B); return !x || !x.me; }, 8000)) === true);
+  check("no error in the pages", !A.errors.length && !B.errors.length, A.errors.concat(B.errors).join(" | "));
+  const f = JSON.stringify(A.store().company || {}); check("the key of the account is not in clear on the disk", /"key":"enc:/.test(f)); await Promise.all([A.stop(), B.stop()]);
+  E.stop(); console.log("pictures: " + OUT); process.exit(T.end());
+})().catch((e) => { console.error("ERROR", e); process.exit(1); });
