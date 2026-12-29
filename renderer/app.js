@@ -494,6 +494,8 @@ function say(text, ms = 3500, action = null, brand = "", tone = "", opt = null) 
   const alt = $("#bub-alt"), al = opt && opt.alt;
   if (al) { alt.textContent = al.label; alt.onclick = () => { hideBubble("act"); al.run(); }; alt.hidden = false; }
   else { alt.hidden = true; alt.onclick = null; }
+  const vb = $("#bub-vd"), vr = opt && opt.vd; vb.textContent = ""; vb.hidden = !vr;                 // the run of a workflow: checked, fixed or tossed
+  if (vr) { vb.append(VS.verdictRow(vr, (k) => sign(vr, k))); bub.classList.add("ui"); }
   bub.classList.remove("out");
   qMore();
   layoutBubble();
@@ -517,7 +519,7 @@ function hideBubble(why) {
    Words from outside (agents, mail, calendar, offers) wait their turn by urgency: an agent that needs you, a meeting soon,
    the end of a focus, an agent done, a mail. During a focus only the first two get through; the rest wait for its end.
    "+N" shows the next one. A kind left unanswered five times in a row goes quiet: counted, summed up at most once an hour. */
-const PRIO = { wait: 5, event: 4, err: 3, focusEnd: 3, focusInfo: 3, done: 2, away: 2, wrap: 2, mail: 1, slot: 1, nudge: 1, summary: 0 };
+const PRIO = { wait: 5, event: 4, verdict: 4, err: 3, focusEnd: 3, focusInfo: 3, done: 2, away: 2, wrap: 2, mail: 1, slot: 1, nudge: 1, summary: 0 };
 const HUSHABLE = ["mail", "event", "done", "focusEnd", "slot", "away", "nudge"];
 const HUSH_SAY = { mail: "new mail", event: "event reminders", done: "finished agents", focusEnd: "end-of-session offers", slot: "best-slot offers", away: "while-you-were-away news", nudge: "nudges" };
 const QUIET_W = { mail: ["email", "emails"], event: ["reminder", "reminders"], done: ["agent finished", "agents finished"], focusEnd: ["session ended", "sessions ended"], slot: ["slot offer", "slot offers"], away: ["away note", "away notes"], nudge: ["nudge", "nudges"] };
@@ -539,7 +541,7 @@ function notify(n) {
 }
 function qShow(n) {
   Q.cur = n; n.shownAt = Date.now();
-  if (!say(n.text, n.ms, n.action, n.brand, n.tone, { q: true, alt: n.alt })) { Q.cur = null; qSoon(); return; }
+  if (!say(n.text, n.ms, n.action, n.brand, n.tone, { q: true, alt: n.alt, vd: n.vd })) { Q.cur = null; qSoon(); return; }
   qMore();
 }
 function qPark(n) {
@@ -606,24 +608,29 @@ function keyRows() {
   return [["F", S.base === "focus" ? "Stop the focus" : "Focus " + S.focusMin + " min", "focus"], ["T", "Add a task", "task"],
     ["B", S.base === "pause" ? "End the break" : "Take a " + SET.breakMin + "-min break", "brk"], ["A", ag.length > 28 ? ag.slice(0, 27) + "…" : ag, "agent"], ["V", "Hide me", "sleep"]];
 }
+// she is asking what became of a result: the same shortcut answers it, 1 2 3
+let keysVd = null;
+const vdRows = () => Object.keys(VS.verdict).map((k, i) => [String(i + 1), VS.verdict[k], "vd:" + k]);
 function showKeys() {
   if (S.sleeping || tour.on) return;
   if (open.bar) setBar(false, true);
+  keysVd = Q.cur && Q.cur.kind === "verdict" ? Q.cur.vd : null;
   if (Q.cur) { const c = Q.cur; Q.cur = null; qPark(c); }
   clearTimeout(bubTimer);
   const t = bub.querySelector(".txt"); t.textContent = "";
-  for (const [k, label, id] of keyRows()) {
+  for (const [k, label, id] of keysVd ? vdRows() : keyRows()) {
     const b = document.createElement("button"); b.type = "button"; b.className = "kr"; b.dataset.k = id;
     b.innerHTML = "<kbd></kbd><span></span>"; b.querySelector("kbd").textContent = k; b.querySelector("span").textContent = label;
     b.addEventListener("click", () => keysDo(id)); t.append(b);
   }
-  setBubbleLogo(""); $("#bub-act").hidden = true; $("#bub-alt").hidden = true; $("#bub-more").hidden = true;
+  setBubbleLogo(""); $("#bub-act").hidden = true; $("#bub-alt").hidden = true; $("#bub-more").hidden = true; $("#bub-vd").hidden = true;
   bub.classList.remove("done", "out"); bub.classList.add("ui", "keys");
   layoutBubble(); sendRects(); v.poke(); lastMotion = performance.now();
   bubTimer = setTimeout(() => hideBubble("keys"), 8000);
 }
 function keysDo(id) {
   hideBubble(id === "task" ? "keysTask" : "keys");
+  if (id.startsWith("vd:")) { if (keysVd) sign(keysVd, id.slice(3)); return; }
   if (id === "focus") { if (S.base === "focus") stopFocus(); else startFocus(S.focusMin * 60000); }
   else if (id === "task") quickAdd();
   else if (id === "brk") { if (S.base === "pause") stopFocus(); else startBreak(SET.breakMin); }
@@ -633,7 +640,7 @@ function keysDo(id) {
 document.addEventListener("keydown", (e) => {
   if (!bub.classList.contains("keys") || bub.classList.contains("out")) return;
   if (e.key === "Escape") { e.preventDefault(); hideBubble("keys"); return; }
-  const id = { f: "focus", t: "task", b: "brk", a: "agent", v: "sleep" }[String(e.key || "").toLowerCase()];
+  const id = keysVd ? { 1: "vd:ok", 2: "vd:fix", 3: "vd:toss" }[e.key] : { f: "focus", t: "task", b: "brk", a: "agent", v: "sleep" }[String(e.key || "").toLowerCase()];
   if (id && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); keysDo(id); }
 });
 
@@ -978,7 +985,9 @@ function renderAgentsCard(list) {
       op.title = CHATS.has(c.src) ? (c.desk ? "Back to this chat in the " + AG_SRC[c.src] + " app" : "Back to this chat in your browser") : "Back to this conversation in " + (AG_SRC[c.src] || "its app");
       op.addEventListener("click", async () => { op.disabled = true; const ok = await api.convOpen(c.id).catch(() => false); op.disabled = false; if (ok) { c.unread = false; renderAgentsCard(); } });
       if (!c.agentOnly) acts.append(op);
-      if (c.unread && isDone(c)) {
+      const vr = !c.agentOnly && isDone(c) && c.wf && c.wf.r;
+      if (vr) { const x = VS.verdictRow(vr, (k) => sign(vr, k)); x.classList.add("under"); li.append(x); }
+      else if (c.unread && isDone(c)) {
         const eye = document.createElement("button"); eye.type = "button"; eye.className = "cv-eye"; eye.innerHTML = EYE;
         eye.setAttribute("aria-label", "Viewed"); eye.title = "Viewed";
         eye.addEventListener("click", () => { c.unread = false; api.convViewed(c.id); renderAgentsCard(); });
@@ -991,7 +1000,11 @@ function renderAgentsCard(list) {
   if (open.card === "agents") { sendRects(); sendPanel(); layoutUI(); }
 }
 $("#ag-all").addEventListener("click", () => { setBar(false); api.openHub("agents"); });
-api.onConvs((list) => renderAgentsCard(list));
+api.onConvs((list) => {
+  renderAgentsCard(list);
+  const c = Q.cur && Q.cur.vd && list.find((x) => x.wf && x.wf.r && x.wf.r.id === Q.cur.vd.id);         // signed in the app meanwhile: she doesn't ask any more
+  if (c && c.wf.r.v) { Q.cur = null; hideBubble("act"); }
+});
 setInterval(() => { if (CONVS.length) renderAgentsCard(CONVS); }, 30000);   // times move on, and an hour later they leave
 function setBarCard(name) { const go = () => setCard(name); if (open.bar && !barBusy) go(); else { openBar(); setTimeout(go, calm ? 60 : 750); } }
 
@@ -1031,8 +1044,18 @@ function agentSay(a) {
     nsay("wait", key, who + asks + ".", 30000, { label: "Allow once", run: answer("allow") }, brand, "", { alt: { label: "Deny", run: answer("deny") }, aid: a.id });
   }
   else if (a.state === "wait") { v.poke(); lastMotion = performance.now(); nsay("wait", key, who + " needs you" + topic + ".", 12000, read, brand, "", { aid: a.id }); }
-  else if (a.state === "done") nsay("done", key, who + (CHATS.has(a.kind) ? " replied" : " is done") + topic + (read ? "" : "."), read ? 12000 : 5000, read, brand, "done");
+  else if (a.state === "done") nsay("done", key, who + (CHATS.has(a.kind) ? " replied" : " is done") + topic + (read ? "" : "."), read ? 12000 : 5000, read, brand, "done", { vd: a.work && a.work.r && !a.work.r.v ? a.work.r : null });
   else if (a.state === "err") { v.poke(); nsay("err", key, who + " failed" + topic + ".", 7000, null, brand); }
+}
+// what the person did with a result, from her bubble or her card
+async function sign(r, k) {
+  const a = await api.workVerdict(r.id, k).catch(() => null), ok = a && a.ok;
+  Q.list = Q.list.filter((x) => x.key !== "vd:" + r.id); if (Q.cur && Q.cur.key === "vd:" + r.id) Q.cur = null;
+  say(ok ? { ok: "Checked. Noted.", fix: "Fixed by you. Noted.", toss: "Tossed. Noted." }[k] : (a && a.error) || "That didn't work. Try again.", 2600);
+}
+function verdictSay(r) {
+  v.poke();
+  nsay("verdict", "vd:" + r.id, "“" + (r.name.length > 44 ? r.name.slice(0, 43) + "…" : r.name) + "”: what did you do with it?", 180000, null, brandOfKind(r.src), "", { vd: { id: r.id, open: true, v: "" } });
 }
 function awaySay(c) {
   const f = c.first || {}, who = f.name || "Your agent";
@@ -1260,6 +1283,7 @@ api.onCommand((c) => {
   else if (c.type === "celebrate") celebrate();
   else if (c.type === "agent") agentSay(c.a);
   else if (c.type === "away") awaySay(c);
+  else if (c.type === "verdict") verdictSay(c.r);
   else if (c.type === "workSuggest") { const cv = CONVS.find((x) => x.id === c.id); nsay("nudge", "wf:" + c.id, "“" + String(c.title || "").slice(0, 60) + "” came back " + c.n + " times. Make it a workflow?", 15000, { label: "See it", run: () => api.openHub("workflows") }, cv ? brandOfKind(cv.src) : ""); }
   else if (c.type === "mail") { v.poke(); lastMotion = performance.now(); const m = c.m || {}; nsay("mail", "mail", (c.more ? (c.more + 1) + " new emails. First, from " : "New email from ") + m.from + ": “" + m.subject + "”", 9000, m.url ? { label: "Open", run: () => api.mailOpen(m.url) } : { label: "See", run: () => api.openHub("mail") }, m.kind === "google" ? "gmail" : m.kind === "microsoft" || m.kind === "outlook" ? "outlook" : "mail"); }
   else if (c.type === "event") { const e = c.e || {}; v.poke(); lastMotion = performance.now(); nsay("event", "ev:" + (e.title || ""), (e.inMin ? "In " + e.inMin + " min: " : "Starting now: ") + e.title + (e.where && !/^https?:/.test(e.where) ? " · " + e.where : "") + (c.focus ? ". Wrap up your focus." : "."), e.inMin ? 12000 : 20000, e.join ? { label: "Join", run: () => api.mailOpen(e.join) } : { label: "See", run: () => api.openHub("mail") }, e.brand || "calendar"); }

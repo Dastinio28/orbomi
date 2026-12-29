@@ -54,6 +54,7 @@ node tools/ext-test.js    # browser extension tests
 node tools/integrations-test.js
 node tools/work-test.js    # workflows, without the app
 node tools/work-ui-test.js # workflows in the real app, real clicks (Playwright, see tools/app-rig.js)
+node tools/verdict-ui-test.js # checked, fixed, tossed: her bubble, the board, the keyboard, a restart
 ```
 
 Windows only. To test without touching your real data, set `ORBOMI_USERDATA` to a temporary folder.
