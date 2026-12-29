@@ -903,7 +903,7 @@ function inState(c, s, from) {
 }
 // everything on the board: the conversations, and live agents that have none (a `orbomi run` command)
 function boardItems() {
-  const extra = (AG.list || []).filter((a) => !a.conv).map((a) => ({ id: a.id, src: a.kind, name: a.name, project: a.project, title: a.name, state: a.state, t: a.t, t0: a.since, hist: [[a.state, a.st0 || a.since]], nT: 1, steps: 0, agentOnly: true }));
+  const extra = (AG.list || []).filter((a) => !a.conv).map((a) => ({ id: a.id, src: a.kind, name: a.name, project: a.project, title: a.name, state: a.state, t: a.t, t0: a.since, hist: [[a.state, a.st0 || a.since]], nT: 1, steps: 0, wf: a.work || null, agentOnly: true }));
   return CV.concat(extra).filter((c) => cvFilter === "all" || c.src === cvFilter || (cvFilter === "chats" && CHATS.has(c.src)));
 }
 const numOf = (c) => VS.num && VS.num((AG.list || []).find((a) => (c.agentOnly ? a.id === c.id : a.conv === c.id))) || "";

@@ -6,8 +6,8 @@ const { checker } = require("./app-rig.js");
 const T = checker(), check = T.check;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "orbomi-work-"));
 let clock = new Date(2026, 11, 1, 9, 0).getTime(); const DAY = 864e5, H = 3600000;
-let said = [], seq = 0;
-const make = () => createWork({ dir, now: () => clock, onSuggest: (s) => said.push(s) });
+let said = [], fixed = [], seq = 0;
+const make = () => createWork({ dir, now: () => clock, onSuggest: (s) => said.push(s), onFixed: (f) => fixed.push(f), me: () => "Léa" });
 let W = make();
 const talk = (title, o = {}) => {                     // a conversation, from the question to the answer
   const c = { id: o.id || "claude:s" + ++seq, src: o.src || "claude", project: o.project === undefined ? "client-atlas" : o.project, title, t: clock };
@@ -80,6 +80,17 @@ W.decline(n3); check("no thanks: gone", !W.of(n3)); clock += DAY; const n4 = tal
 // commands: three runs the same day are one day
 for (let i = 0; i < 4; i++) command("deploy", "done"); check("four runs in a day are not a habit", !W.of("run-" + seq));
 clock += DAY; command("deploy", "done"); clock += DAY; const d3 = command("deploy", "err"); check("three days: proposed", W.of(d3) && W.of(d3).sug === 3);
+
+// failed, repaired, failed again
+{ const m = W.create({ conv: d3, name: "Deploy the shop" }), wf = () => W.view().list.find((x) => x.id === m.id); check("a command becomes a workflow", m.ok);
+  command("deploy", "err"); const t0 = clock; check("failing: since when", wf().down === t0 && !wf().ask); clock += 20 * 60000; command("deploy", "err"); check("failing twice: still since the first time", wf().down === t0);
+  clock += 5 * 60000; command("deploy", "done"); check("works again: asked once, with how long it lasted", fixed.length === 1 && fixed[0].name === "Deploy the shop" && fixed[0].down === clock - t0 && !!wf().ask, fixed[0] && Math.round(fixed[0].down / 60000) + " min");
+  clock += 60000; command("deploy", "done"); check("working still: not asked again", fixed.length === 1);
+  check("an empty line is refused, a long one is cut", !W.fix(m.id, " ").ok && W.fix(m.id, "Renewed the API key " + "x".repeat(200)).ok && wf().fix.text.length === 120); check("who wrote it", wf().fix.by === "Léa" && !wf().ask);
+  clock += 9 * DAY; const e2 = command("deploy", "err"), o = W.of(e2); check("it fails again: the line comes back, with the time it took", o.fix && o.fix.text.startsWith("Renewed the API key") && o.fix.down === fixed[0].down, o.fix && o.fix.by);
+  clock += 60000; const g = command("deploy", "done"); check("repaired: asked again, the line leaves the run", fixed.length === 2 && !W.of(g).fix); check("ignored", W.skipFix(m.id) && !wf().ask && wf().fix.text.startsWith("Renewed"));
+  clock += 60000; command("deploy", "done"); check("ignored: not asked until it fails again", fixed.length === 2); clock += 60000; command("deploy", "err"); clock += 60000; command("deploy", "done"); check("it failed again: asked again", fixed.length === 3);
+  check("each run of a command counts", wf().runs === wf().results.length && wf().results.filter((r) => r.st === "err").length >= 4, wf().runs); check("a command is never signed", !W.view().todo.some((x) => x.w === m.id)); W.remove(m.id); }
 
 // a new chat gets its address after its first answer
 const tmp = "chatgpt:new-1"; W.touch({ id: tmp, src: "chatgpt", project: "", title: "Meeting summary board", t: clock, state: "done" }, "done"); W.rename(tmp, "chatgpt:abc");

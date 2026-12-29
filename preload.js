@@ -89,6 +89,8 @@ contextBridge.exposeInMainWorld("orbomi", {
   workRemove: (id) => ipcRenderer.invoke("work:remove", id),
   workDetach: (id) => ipcRenderer.invoke("work:detach", id),
   workOpen: (id) => ipcRenderer.invoke("work:open", id),
+  workFix: (id, text) => ipcRenderer.invoke("work:fix", id, text),
+  workSkipFix: (id) => ipcRenderer.invoke("work:skipfix", id),
   workVerdict: (id, v) => ipcRenderer.invoke("work:verdict", id, v),
   /* 0.8.3: mail and calendars */
   onMail: (cb) => on("mail", cb),

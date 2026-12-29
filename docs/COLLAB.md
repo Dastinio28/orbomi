@@ -9,6 +9,7 @@ Update this file in your first and last commit of each task (see `AGENTS.md`). O
 | dastan/workflows-spotted | Dastan | Workflows, 1 of 7: a request that comes back a third time becomes a workflow in one click (Agents page, Workflows tab). The next branches build on this one, in order: result-verdicts, last-fix, company-accounts, week-commitments, morning-brief, person-facts | `work.js`, `agents.js`, `main.js`, `preload.js`, `renderer/hub.*`, `renderer/hub-work.js`, `renderer/app.js` |
 
 | dastan/result-verdicts | Dastan | Workflows, 2 of 7: the result of a workflow is signed Checked, Fixed or Tossed once opened, instead of Viewed | same files, `renderer/states.js`, `renderer/index.html`, `renderer/style.css` |
+| dastan/last-fix | Dastan | Workflows, 3 of 7: when a workflow that failed works again, one optional line "What fixed it?", shown the next time it fails | same files |
 
 ## Ideas / to do
 
