@@ -35,5 +35,26 @@ const taken = (list, wk, today) => list.filter((c) => !c.dropped && inWeek(c, wk
 const filled = (work, c) => work.res.filter((r) => r.k === c.id && (r.v === "ok" || r.v === "fix")).sort((a, b) => a.vt - b.vt);
 const asking = (c) => (open(c) ? (c.said || []).filter((s) => s.ask && !s.ok).pop() || null : null);
 
-return { LIMIT, AHEAD, day, noon, valid, add, gap, weekday, monday, friday, nextWork, short, dateWord, late, open, inWeek, taken, filled, asking };
+/* ---------- the point of the morning: three sentences at most, from fixed templates ----------
+   In this order: a decision is waited for, a delay was said (this week), a date is over without a word, then what moves forward, the
+   nearest date first. Each sentence carries the results it was counted from. people: [{ uid, name, work }] */
+const ORDER = { ask: 0, moved: 1, late: 2, going: 3 }, NEWS = 7;
+const made = (work, c) => { const n = filled(work, c).length; return c.n ? n + " of " + c.n : n + (n === 1 ? " result" : " results"); };
+function sentence(p, c, today) {
+  const a = asking(c), s = (c.said || [])[(c.said || []).length - 1], t = "“" + c.title + "”", due = dateWord(c.due, today), base = { uid: p.uid, name: p.name, c, due: c.due, results: filled(p.work, c) };
+  if (a) return { ...base, kind: "ask", at: a.d, text: p.name + " needs a decision on " + t + ": “" + a.text + "”" };
+  if (late(c, today)) return { ...base, kind: "late", at: c.due, text: p.name + "'s " + t + " was due " + due + ": " + (c.n ? made(p.work, c) + " so far." : "not checked off yet.") };
+  if (s && !s.ask && gap(s.d, today) < NEWS) return { ...base, kind: "moved", at: s.d, text: s.to === s.from ? p.name + " is stuck on " + t + ", still due " + due + ": “" + s.text + "”" : p.name + " moved " + t + " from " + dateWord(s.from, today) + " to " + due + ": “" + s.text + "”" };
+  const n = base.results.length;
+  return { ...base, kind: "going", at: c.due, text: c.n ? p.name + " has " + made(p.work, c) + " on " + t + ", due " + due + "." : p.name + " is on " + t + ", due " + due + (n ? ", " + made(p.work, c) + " signed." : ".") };
+}
+function sentences(p, today) { return ((p.work && p.work.com) || []).filter(open).map((c) => sentence(p, c, today)); }
+const byNeed = (a, b) => ORDER[a.kind] - ORDER[b.kind] || (a.due < b.due ? -1 : a.due > b.due ? 1 : 0) || (a.at < b.at ? -1 : a.at > b.at ? 1 : 0) || a.name.localeCompare(b.name);
+function brief(people, today) {
+  const L = people.flatMap((p) => sentences(p, today)).sort(byNeed), top = L.slice(0, 3), more = L.slice(3).filter((s) => s.kind !== "going"), told = new Set(top.concat(more).map((s) => s.uid));
+  const has = (p) => ((p.work && p.work.com) || []).some((c) => !c.dropped && (open(c) || gap(c.due, today) < NEWS));       // something under way, or kept this week
+  return { top, more, good: people.filter((p) => !told.has(p.uid) && has(p)).length, silent: people.filter((p) => !told.has(p.uid) && !has(p)).length };
+}
+
+return { sentences: (p, today) => sentences(p, today).sort(byNeed), brief, LIMIT, AHEAD, day, noon, valid, add, gap, weekday, monday, friday, nextWork, short, dateWord, late, open, inWeek, taken, filled, asking };
 });

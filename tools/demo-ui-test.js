@@ -1,7 +1,7 @@
 // The demo company, as its head and as an employee: every page a client is shown.   node tools/demo-ui-test.js [folder for the pictures]
 "use strict";
 const fs = require("fs"), path = require("path");
-const rig = require("./app-rig.js"), { build } = require("../demo.js");
+const rig = require("./app-rig.js"), { build } = require("../demo.js"), K = require("../renderer/work-core.js");
 const T = rig.checker(), check = T.check, { sleep, until } = rig;
 const OUT = process.argv[2] ? path.resolve(process.argv[2]) : rig.out("orbomi-demo-ui-"); fs.mkdirSync(OUT, { recursive: true });
 (async () => {
@@ -27,6 +27,13 @@ const OUT = process.argv[2] ? path.resolve(process.argv[2]) : rig.out("orbomi-de
   await B.hub.click('[data-cvv="board"]'); await B.hub.evaluate(() => { for (const c of window.OrbomiHub.convs()) window.orbomi.convRemove(c.id); }); await until(() => B.hub.evaluate(() => !window.OrbomiHub.convs().length)); await sleep(300);
   check("no conversation left: the workflows stay one click away", await B.hub.isVisible('[data-cvv="workflows"]')); await B.shot("agents-none"); await B.hub.click('[data-cvv="workflows"]'); await sleep(200); check("and open", (await B.hub.locator("#cv-wfs .wfr").count()) === 2);
   await B.go("tasks"); await sleep(200); check("her two commitments", (await B.hub.locator("#cm-list li[data-id] b").allTextContents()).join() === "Client onboarding pack,Support answers, holiday backlog"); await B.shot("week-employee"); check("nothing too wide", (await B.wide()) <= 0);
+  /* ---- the point of the morning ---- */
+  await A.go("home"); const bf = (X) => X.hub.evaluate(() => window.__hubTest.brief()), today = K.day(Date.now()), next = (n) => { let k = today; while (n--) k = K.nextWork(k); return K.dateWord(k, today); }; let b = await until(async () => { const x = await bf(A); return x.top.length ? x : null; });
+  check("three exact sentences", b && b.top.join("|") === ["Nadia Karim needs a decision on “Client onboarding pack”: “Two templates are ready. Which one do we keep?”", "Tom Becker moved “Supplier contracts, first drafts” from " + next(1) + " to " + next(4) + ": “Waiting for the legal notes”", "Yuki Tanaka has 7 of 10 on “Monthly client reports”, due " + next(1) + "."].join("|"), b && b.top.join(" | "));
+  check("the rest in one line", b && b.good === "All good elsewhere: 8 people." && !b.more, b && b.good); await A.shot("brief-ceo");
+  { const y = A.hub.locator("#bf-list .bf-s").nth(2); await y.locator("summary").click(); await sleep(250); check("unfolded down to the seven verdicts", (await y.locator(".wf-runs li").count()) === 7 && (await y.locator(".v-fix").count()) === 1); await A.shot("brief-open"); check("nothing too wide", (await A.wide()) <= 0); }
+  await B.go("home"); b = await bf(B); check("the employee reads the same sentence, at the same place", b.title === "What is read about you" && b.top[0] === "Nadia Karim needs a decision on “Client onboarding pack”: “Two templates are ready. Which one do we keep?”" && b.top.length === 2, b.top.join(" | ")); await B.shot("brief-employee");
+  await dark(A, true); await A.shot("brief-dark"); await dark(A, false);
   // MORE
 
   check("no error in the pages", !A.errors.length && !B.errors.length, A.errors.concat(B.errors).join(" | "));
