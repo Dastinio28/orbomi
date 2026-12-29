@@ -1166,3 +1166,24 @@ html.dark .cm-form input[type=date],html.dark .cm-stuck input[type=date]{color-s
 .wrap-week li:first-child{border-top:0}
 .wrap-week li b{flex:1;min-width:140px;font-size:14px;font-weight:600;overflow-wrap:anywhere}
 .wrap-week .cm-stuck{flex:1 0 100%;margin:4px 0;background:rgba(var(--hi-rgb),.6)}
+/* ---------- The point of the morning (Today page, inside a company) ---------- */
+.bf{margin-top:18px}
+.bf+.grid.home{margin-top:18px}
+.bf-s{border-top:1px solid rgba(var(--ink-rgb),.07)}
+.bf-list>.bf-s:first-child{border-top:0}
+.bf-s>summary{display:flex;align-items:baseline;gap:14px;padding:13px 0;cursor:pointer;list-style:none}
+.bf-s>summary::-webkit-details-marker{display:none}
+.bf-s>summary::after{content:"";flex:none;align-self:center;width:8px;height:8px;margin:0 6px 0 auto;border:solid var(--ink-2);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}
+.bf-s[open]>summary::after{transform:rotate(225deg)}
+.bf-s>summary:focus-visible,.bf-more>summary:focus-visible{outline:2px solid var(--peri);outline-offset:2px;border-radius:8px}
+.bf-k{flex:none;width:78px;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.bf-s.k-ask .bf-k{color:var(--ink);text-decoration:underline;text-decoration-color:var(--peri);text-decoration-thickness:2px;text-underline-offset:4px}
+.bf-x{min-width:0;font-size:16px;line-height:1.45;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.bf-d{padding:0 0 14px 92px}
+.bf-d .fine{margin:0 0 6px}
+.bf-d .cm-said{margin:0 0 6px}
+.bf-d .wf-runs{margin:8px 0 0}
+.bf-good{margin:8px 0 0;font-size:14px;color:var(--ink-2)}
+.bf-more{margin-top:8px}
+.bf-more>summary{cursor:pointer;font-size:13.5px;font-weight:600;color:var(--ink)}
+@media (max-width:760px){.bf-d{padding-left:0}.bf-s>summary{flex-wrap:wrap;gap:2px 14px}.bf-k{width:100%}}

@@ -875,7 +875,7 @@ function badgeAgents() {
 window.OrbomiHub = {
   $, $$, api, WEB, toast, react, say, go, esc, ago, dur, copy, logoHtml: (...a) => logoHtml(...a), srcName: (k) => CV_SRC[k] || k || "",
   view: () => view, convs: () => CV, board: () => boardItems(), pick: (id) => { cvSel = id; }, poke: () => hero.v.poke(), renderConvs: () => renderConvs(), openOne: (c) => openOne(c), data: {},
-  company: (c) => { const had = JSON.stringify(CO); CO = c && c.on ? c : null; if (JSON.stringify(CO) === had) return; if (!viewOk(view)) go("home"); else { renderSubnav(); moveInd(); } if (window.OrbomiHub.co) window.OrbomiHub.co.paint(CO); },
+  company: (c) => { const had = JSON.stringify(CO); CO = c && c.on ? c : null; if (JSON.stringify(CO) === had) return; if (!viewOk(view)) go("home"); else { renderSubnav(); moveInd(); } if (window.OrbomiHub.co) window.OrbomiHub.co.paint(CO); if (window.OrbomiHub.brief) window.OrbomiHub.brief.paint(); },
   me: () => CO,
   tab: (v) => { cvView = v; $$("[data-cvv]").forEach((x) => x.setAttribute("aria-checked", String(x.dataset.cvv === v))); renderConvs(); }
 };
