@@ -6,13 +6,7 @@ Update this file in your first and last commit of each task (see `AGENTS.md`). O
 
 | Branch | Who | Topic | Files touched |
 |---|---|---|---|
-| dastan/workflows-spotted | Dastan | Workflows, 1 of 7: a request that comes back a third time becomes a workflow in one click (Agents page, Workflows tab). The next branches build on this one, in order: result-verdicts, last-fix, company-accounts, week-commitments, morning-brief, person-facts | `work.js`, `agents.js`, `main.js`, `preload.js`, `renderer/hub.*`, `renderer/hub-work.js`, `renderer/app.js` |
-| dastan/result-verdicts | Dastan | Workflows, 2 of 7: the result of a workflow is signed Checked, Fixed or Tossed once opened, instead of Viewed | same files, `renderer/states.js`, `renderer/index.html`, `renderer/style.css` |
-| dastan/last-fix | Dastan | Workflows, 3 of 7: when a workflow that failed works again, one optional line "What fixed it?", shown the next time it fails | same files |
-| dastan/company-accounts | Dastan | Workflows, 4 of 7: named accounts and three roles, off until the rules are deployed; a demo company of 12 people | `company.js`, `demo.js`, `firestore.rules`, `main.js`, `preload.js`, `team.js`, `renderer/hub*`, `renderer/hub-company.js` |
-| dastan/week-commitments | Dastan | Workflows, 5 of 7: three commitments a week, filled by signed results, "I'm stuck" with a line and a date | `work.js`, `renderer/work-core.js`, `renderer/hub-week.js`, `demo.js`, `main.js`, `preload.js`, `renderer/hub*`, `renderer/app.js` |
-| dastan/morning-brief | Dastan | Workflows, 6 of 7: the Today page of the leadership says the morning in three sentences, each one unfolds to its signed results | `renderer/work-core.js`, `renderer/hub-brief.js`, `renderer/hub*` |
-| dastan/person-facts | Dastan | Workflows, 7 of 7: a person's month, four facts over 30 days that unfold to their lists, and the context the person writes. Same page for the person and those they answer to, nobody is compared or sorted | `renderer/work-core.js`, `renderer/hub-people.js`, `work.js`, `demo.js`, `main.js`, `preload.js`, `renderer/hub*`, `renderer/app.js` |
+| | | Nothing right now | |
 
 ## Ideas / to do
 
@@ -22,6 +16,13 @@ Update this file in your first and last commit of each task (see `AGENTS.md`). O
 
 | Date | Who | Topic | PR |
 |---|---|---|---|
+| 2026-12-29 | Dastan | Workflows, 7 of 7: a person's month, four facts over 30 days that unfold to their lists, and the context the person writes. Same page for the person and those they answer to; nobody is scored, sorted or compared | dastan/person-facts |
+| 2026-12-29 | Dastan | Workflows, 6 of 7: the Today page of the leadership says the morning in three sentences from fixed templates, each one unfolds to its signed results | dastan/morning-brief |
+| 2026-12-29 | Dastan | Workflows, 5 of 7: three commitments a week, filled by signed results, "I'm stuck" with a line and a date | dastan/week-commitments |
+| 2026-12-29 | Dastan | Workflows, 4 of 7: named accounts and three roles (`company.js`), and a demo company of 12 people (`npm run demo`, `npm run demo:employee`). Off for real use: `firestore.rules` is written but NOT deployed, anonymous sign-in is not enabled, `LIVE` is false in `company.js` | dastan/company-accounts |
+| 2026-12-29 | Dastan | Workflows, 3 of 7: when a workflow that failed works again, one optional line "What fixed it?", shown the next time it fails | dastan/last-fix |
+| 2026-12-29 | Dastan | Workflows, 2 of 7: the result of a workflow is signed Checked, Fixed or Tossed once opened, instead of Viewed | dastan/result-verdicts |
+| 2026-12-29 | Dastan | Workflows, 1 of 7: a request that comes back a third time becomes a workflow in one click (Agents page, Workflows tab). `work.js`, `renderer/hub-work.js` | dastan/workflows-spotted |
 | 2026-12-28 | Dastan | 0.9.4: a first launch cut short never asked again "individual or team?". The app now asks until there is an answer (`teamUnasked` in main.js, `askTeam` in hub.js); it opens by itself for it once. `tools/ask-test.js` plays it with real clicks | dastan/ask-team |
 | 2026-12-28 | Dastan | 0.9.3: first launch, Team: the code field covered the Next button, nobody could join. The card now follows the height of its step; the button says "Join the team"; Enter works. `tools/team-test.js` plays it with real clicks | dastan/team-join |
 | 2026-12-28 | Dastan | Web build: `brands.js` was asked for by the phone page but never copied (404 at every load). Copied and cached; the build now stops if a script of the page is missing | dastan/web-logos |
