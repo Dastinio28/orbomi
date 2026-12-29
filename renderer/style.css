@@ -330,6 +330,19 @@ html.aside #mascot,html.aside #drop{opacity:.3}
 html.aside #bubble:not(.ui):not(.out){opacity:.35}
 @media (prefers-reduced-motion:reduce){#root #mascot,#root #drop{transition:none}}
 
+/* Checked, Fixed, Tossed: under the words of her bubble, and under a finished run on her Agents card */
+#bub-vd{display:block;margin-top:7px}
+#bubble.has-logo #bub-vd{margin-left:-27px}
+#bub-vd[hidden]{display:none}
+#bubble:has(#bub-vd:not([hidden])){max-width:232px}
+.vd{display:flex;gap:4px}
+.vd-b{display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:1 1 auto;min-width:0;border:1px solid var(--edge);border-radius:999px;background:rgba(var(--hi-rgb),.55);color:var(--ink);font:inherit;font-size:11px;font-weight:600;padding:4px 7px;cursor:pointer;white-space:nowrap}
+.vd-b:hover:not(:disabled){background:var(--card)}
+.vd-b:focus-visible{outline:2px solid var(--peri,#8E9AD8);outline-offset:1px}
+.vd-b:disabled{opacity:.5;cursor:default}
+.vd-b.on{background:var(--solid);color:var(--on-solid)}
+.v-ico{width:13px;height:13px;flex:none}
+.cv .vd.under{grid-column:1/-1;flex:1 0 100%;margin-top:6px}
 /* 0.8.5: quick keys, in her bubble (Ctrl+Alt+Space from any app) */
 #bubble.keys{max-width:210px;padding:5px;font-weight:600}
 #bubble.keys .txt{display:grid;gap:1px}

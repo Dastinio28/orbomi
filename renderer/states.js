@@ -25,5 +25,35 @@
   // its number when the same app has several agents at once ("Claude Code 2"), the app's name alone otherwise
   const num = (a) => (a && /^\d+$/.test(a.tag || "") ? a.tag : "");
   const who = (a) => (a ? a.name + (num(a) ? " " + num(a) : "") : "");
-  window.VQStates = { word, col, ico, group, since, num, who, order: ["wait", "err", "run", "done"] };
+  /* What the person did with the result of a workflow: Checked (sent as it is), Fixed (corrected first), Tossed (not used).
+     Three plain facts, no good or bad one: no red, no number. The same row in her bubble, on her card and in the app. */
+  const verdict = { ok: "Checked", fix: "Fixed", toss: "Tossed" };
+  const vtip = { ok: "I read it, it's good", fix: "I corrected it first", toss: "I didn't use it" };
+  const vmark = {
+    ok: '<path d="M5.4 10.4l3 3 6.2-6.6"/>',
+    fix: '<path d="M5.6 14.4l.6-2.7 6.4-6.4a1.2 1.2 0 0 1 1.7 0l.4.4a1.2 1.2 0 0 1 0 1.7l-6.4 6.4z"/>',
+    toss: '<path d="M5.4 6.8h9.2M8.2 6.6V5.4h3.6v1.2M6.6 6.8l.6 8h5.6l.6-8"/>'
+  };
+  const vico = (k) => (vmark[k] ? '<svg class="v-ico v-' + k + '" viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + vmark[k] + "</g></svg>" : "");
+  // r: { id, open, v }. Dim until the result was opened. pick(v, button) keeps the answer.
+  function verdictRow(r, pick) {
+    const box = document.createElement("div"); box.className = "vd" + (r.v ? " said" : ""); box.setAttribute("role", "group"); box.setAttribute("aria-label", "What did you do with this result?");
+    box.dataset.r = r.id;
+    for (const k of Object.keys(verdict)) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "vd-b v-" + k + (r.v === k ? " on" : ""); b.dataset.v = k;
+      b.innerHTML = vico(k) + "<span></span>"; b.querySelector("span").textContent = verdict[k];
+      b.setAttribute("aria-pressed", String(r.v === k)); b.disabled = !r.open; b.title = r.open ? vtip[k] : "Open it first";
+      b.addEventListener("click", (e) => { e.stopPropagation(); if (r.v !== k) pick(k, b); });
+      box.append(b);
+    }
+    // Tab reaches the row; the arrows move inside it, 1 2 3 answer
+    box.addEventListener("keydown", (e) => {
+      const L = [...box.querySelectorAll("button")], i = L.indexOf(document.activeElement); if (i < 0 || L[0].disabled) return;
+      const n = { ArrowRight: i + 1, ArrowLeft: i - 1 }[e.key];
+      if (n !== undefined) { e.preventDefault(); L[(n + 3) % 3].focus(); }
+      else if (/^[123]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); L[e.key - 1].click(); }
+    });
+    return box;
+  }
+  window.VQStates = { word, col, ico, group, since, num, who, verdict, vico, verdictRow, order: ["wait", "err", "run", "done"] };
 })();

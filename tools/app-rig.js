@@ -21,11 +21,13 @@ async function start({ out, name = "app", port = 47897, store = {}, env = {}, ar
   const base = again || path.join(out, name + "-" + Date.now()), dir =          // again: the folder of an earlier start, to close and reopen
     (n) => { const d = path.join(base, n); fs.mkdirSync(d, { recursive: true }); return d; };
   const data = dir("data"), file = path.join(data, "orbomi.json");
-  if (!again) fs.writeFileSync(file, JSON.stringify(Object.assign({ onboarded: true, tourDone: true, mode: "individual", settings: { hideInShares: false, theme: "light", wrapAt: "", quiet: false, deskChats: false } }, store)));
+  if (!again) fs.writeFileSync(file, JSON.stringify(Object.assign({ onboarded: true, tourDone: true, mode: "individual", settings: { hideInShares: false, theme: "light", wrapAt: "", quiet: false, deskChats: false, agentToast: false } }, store)));
   const app = await playwright()._electron.launch({
     executablePath: process.env.ELECTRON || path.join(ROOT, "node_modules", "electron", "dist", "electron.exe"), args: [ROOT, ...args],
-    env: { ...process.env, ORBOMI_USERDATA: data, ORBOMI_CLI_DIR: dir("cli"), ORBOMI_CLAUDE_DIR: dir("claude"), ORBOMI_CODEX_DIR: dir("codex"), ORBOMI_AGENT_PORT: String(port), ORBOMI_SELFTEST: "", ...env }
+    env: { ...process.env, ORBOMI_USERDATA: data, ORBOMI_CLI_DIR: dir("cli"), ORBOMI_CLAUDE_DIR: dir("claude"), ORBOMI_CODEX_DIR: dir("codex"), ORBOMI_AGENT_PORT: String(port), ORBOMI_SELFTEST: "", ORBOMI_RIG: "1", ...env }
   });
+  // nothing opens on this PC during a test: what would have opened is kept, for the test to read
+  await app.evaluate(({ shell }) => { global.__opened = []; shell.openExternal = async (u) => { global.__opened.push(String(u)); }; shell.openPath = async (p) => { global.__opened.push(String(p)); return ""; }; });
   const errors = [];
   const page = (re) => until(() => app.windows().find((w) => re.test(w.url())) || null, 60000, 250);
   const mascot = await page(/index\.html/); mascot.on("pageerror", (e) => errors.push("mascot: " + e.message));
@@ -41,6 +43,7 @@ async function start({ out, name = "app", port = 47897, store = {}, env = {}, ar
     app, hub, mascot, data, base, errors, post, run,
     store: () => JSON.parse(fs.readFileSync(file, "utf8")),
     work: () => JSON.parse(fs.readFileSync(path.join(data, "workflows.json"), "utf8")),
+    opened: () => app.evaluate(() => global.__opened),
     shot: async (n, w = hub) => { const f = path.join(out, n + ".png"); await w.screenshot({ path: f }).catch((e) => console.log("      no picture " + n + ": " + e.message)); return f; },
     go: async (v) => { await hub.evaluate((x) => window.__hubTest.go(x), v); await sleep(450); },
     // where the mouse goes, is it really this element?

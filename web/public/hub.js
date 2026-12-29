@@ -931,7 +931,7 @@ function renderBoard(items) {
     col.innerHTML = '<h3>' + VS.ico(g) + "<span></span><em>" + L.length + "</em></h3>";
     $("span", col).textContent = VS.word[g];
     if (!L.length) { const e = document.createElement("p"); e.className = "none"; e.textContent = g === "wait" ? "Nothing waits for you." : g === "err" ? "Nothing failed." : "—"; col.append(e); }
-    for (const c of L) col.append(cardEl(c));
+    for (const c of L) { col.append(cardEl(c)); const u = window.OrbomiHub.work && window.OrbomiHub.work.under(c); if (u) col.append(u); }
     box.append(col);
   }
 }
@@ -1002,7 +1002,7 @@ function renderSheet(items) {
   const op = $(".sh-open", box);
   if (c.agentOnly) op.remove();
   else { op.textContent = CHATS.has(c.src) ? (c.desk ? "Open in the app" : "Open the chat") : "Resume in " + (CV_SRC[c.src] || "its app"); op.addEventListener("click", () => openOne(c)); }
-  if (c.unread && finished(c)) {
+  if (c.unread && finished(c) && !(window.OrbomiHub.work && window.OrbomiHub.work.signs(c))) {      // the run of a workflow is signed instead: checked, fixed or tossed
     const eye = document.createElement("button"); eye.type = "button"; eye.className = "btn ghost"; eye.innerHTML = EYE + "Viewed";
     eye.addEventListener("click", () => { c.unread = false; api.convViewed(c.id); renderConvs(); });
     $(".sh-acts", box).append(eye);

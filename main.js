@@ -1029,7 +1029,7 @@ const TERM_WIN = /^(windowsterminal|wt|openconsole|conhost|cmd|powershell|pwsh|m
 const BROWSER_WIN = /^(chrome|msedge|firefox|brave|opera|vivaldi|arc)$/i;
 const SITE_WORD = { chatgpt: /chatgpt/i, claudeai: /claude/i, deepseek: /deepseek/i, grok: /grok/i };
 function lookingAt(a) {
-  if (SELFTEST && !process.env.ORBOMI_LOOKTEST) return false;
+  if ((SELFTEST || process.env.ORBOMI_RIG) && !process.env.ORBOMI_LOOKTEST) return false;      // a test must not depend on the window in front
   const f = lastFgObj; if (!f || !a) return false;
   const pr = String(f.proc || "").replace(/\.exe$/i, ""), ti = String(f.title || "");
   const proj = a.project ? String(a.project).toLowerCase() : "";
@@ -1103,7 +1103,13 @@ async function openConversation(id) {
   const c = agentSrv && typeof id === "string" ? agentSrv.convGet(id) : null;
   if (!c) return false;
   convViewed(id);
-  if (SELFTEST) { lastOpened = { id, src: c.src }; return true; }
+  const ok = SELFTEST ? !!(lastOpened = { id, src: c.src }) : await openPlace(c);
+  if (ok && workSrv) askVerdict(workSrv.opened(id));
+  return ok;
+}
+// a run of a workflow was opened: her bubble keeps the three answers at hand (checked, fixed, tossed)
+function askVerdict(r) { if (r && settings().agentBubbles) setTimeout(() => cmd({ type: "verdict", r }), 1200); }
+async function openPlace(c) {
   if (CHAT_KINDS.has(c.src)) {
     if (c.win && deskSrv && deskSrv.focus(c.win)) return true;                       // its desktop app window, back in front
     if (c.url && OPEN_OK.test(c.url)) { shell.openExternal(c.url); return true; }
@@ -1122,6 +1128,14 @@ async function openConversation(id) {
   }
   if (c.cwd) { try { if (fs.statSync(c.cwd).isDirectory()) { shell.openPath(c.cwd); return true; } } catch (_) {} }
   return false;
+}
+// a result not signed yet, opened again from the Workflows tab: the conversation may have left Orbomi since
+async function openResult(id) {
+  const at = workSrv && typeof id === "string" ? workSrv.refOf(id) : null; if (!at) return false;
+  if (at.conv && agentSrv && agentSrv.convGet(at.conv)) return openConversation(at.conv);
+  const ok = !!at.ref && (SELFTEST ? !!(lastOpened = { id, src: at.ref.src }) : await openPlace(at.ref));
+  if (ok) askVerdict(workSrv.openedResult(id));
+  return ok;
 }
 let lastOpened = null;
 /* The person's AI workflows (work.js): spotted from the conversations agents.js reports, kept on this PC */
@@ -1143,6 +1157,8 @@ ipcMain.handle("work:decline", workDo((id) => workSrv.decline(str(id))));
 ipcMain.handle("work:update", workDo((id, d) => workSrv.update(str(id), d && typeof d === "object" ? d : {})));
 ipcMain.handle("work:remove", workDo((id) => workSrv.remove(str(id))));
 ipcMain.handle("work:detach", workDo((id) => workSrv.detach(str(id))));
+ipcMain.handle("work:open", (_e, id) => openResult(str(id)).catch(() => false));
+ipcMain.handle("work:verdict", workDo((id, v) => { const r = workSrv.verdict(str(id), str(v)); if (r.ok && r.conv) convViewed(r.conv); return r; }));
 
 function startAgents() {
   startWork();
@@ -1165,7 +1181,7 @@ function startAgents() {
       if (tray) tray.setToolTip(badgeDesc());
       updateBadge();
       if (changed && ["wait", "done", "err"].includes(changed.state) && !changed.quiet) {
-        if (changed.state === "done" && !userAway() && lookingAt(changed)) return;   // 0.8.5: its planet is absorbed, without a word
+        if (changed.state === "done" && !userAway() && lookingAt(changed)) { if (changed.conv) workSrv.opened(changed.conv); return; }   // 0.8.5: its planet is absorbed, without a word
         if (agentNote(changed)) return;
         if (settings().agentBubbles) cmd({ type: "agent", a: changed });
       }

@@ -3,11 +3,13 @@
    What goes in the file: the name the person gave, the tool, the folder, who answers for it, who checks it, counters and times.
    What never goes in: what was asked or answered, and the titles of conversations. To see that a request came back, each
    title is reduced to short fingerprints of its words (salted, cut to 6 characters): two titles can be compared, not read back.
+   A result is one run of a workflow. The person signs it once they have opened it: checked, fixed or tossed. Until then, and for
+   a week at most, the file keeps where to open it again (an address or a session number), never what it says.
    Conversations still leave Orbomi an hour after they were last used (agents.js). */
 const fs = require("fs"), path = require("path"), crypto = require("crypto");
 
 const DAY = 864e5, SEEN_DAYS = 30, KEEP_DAYS = 62, TIMES = 3, SAME_RUN = 12 * 3600000;
-const MAX_WF = 60, MAX_SEEN = 800, MAX_RES = 4000;
+const MAX_WF = 60, MAX_SEEN = 800, MAX_RES = 4000, SIGN_DAYS = 7, VERDICTS = ["ok", "fix", "toss"];
 
 /* ---------- comparing titles ---------- */
 // words that don't say what the request is about: articles, dates, numbers (a weekly report keeps the same words each week)
@@ -34,7 +36,7 @@ const cut = (s, n) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().sli
 function createWork(opts) {
   const now = opts.now || Date.now, log = opts.log || (() => {}), changed = opts.onChange || (() => {});
   const file = () => path.join(opts.dir, "workflows.json");
-  let D = null, timer = null;
+  let D = null, timer = null, trimmed = 0;
   const live = new Map();                    // conversation id -> what is known of it right now (in memory: its title is never written)
   const told = new Set();                    // suggestions already said once by her bubble
 
@@ -47,7 +49,7 @@ function createWork(opts) {
       D = Object.assign(fresh(), j);
       for (const k of ["workflows", "seen", "no", "results"]) if (!Array.isArray(D[k])) D[k] = [];
     } catch (e) { try { fs.renameSync(file(), file() + ".damaged"); } catch (_) {} log("workflows unreadable, kept aside"); D = fresh(); }
-    trim();
+    if (trim()) save("load");
   }
   function write() {
     clearTimeout(timer); timer = null;
@@ -56,10 +58,12 @@ function createWork(opts) {
   // changed(true): what is shown next to the conversations changed too (agents.js sends them itself after an event)
   function save(ev) { if (!timer) timer = setTimeout(write, 500); if (ev !== "load") changed(!ev); }
   function trim() {
-    const t = now();
+    const t = now(); let gone = 0; trimmed = t;
     D.seen = D.seen.filter((s) => s.t > t - SEEN_DAYS * DAY).slice(-MAX_SEEN);
     D.results = D.results.filter((r) => (r.t || r.t0) > t - KEEP_DAYS * DAY).slice(-MAX_RES);
+    for (const r of D.results) if (r.ref && (r.v || (r.t || r.t0) < t - SIGN_DAYS * DAY)) { delete r.ref; gone++; }
     D.no = D.no.slice(-120);
+    return gone;
   }
 
   /* ---------- fingerprints ---------- */
@@ -93,23 +97,50 @@ function createWork(opts) {
     if (!L.w) return null;
     let r = lastOf(L);
     if (r && at - (r.t || r.t0) > SAME_RUN) r = null;
+    // signed: what comes next in the same conversation is another result (the end of a turn is sometimes told twice)
+    if (r && r.v) { if (at <= r.vt + (st === "run" ? 0 : 120000)) return r; r = null; }
     if (!r) { r = { id: crypto.randomBytes(6).toString("hex"), w: L.w, c: L.h, t0: at, t: 0, st: "run" }; if (L.solo) r.solo = 1; D.results.push(r); }
     if (st === "left") { if (!r.t) D.results.splice(D.results.indexOf(r), 1); else r.st = "done"; return r; }
     r.st = st;
+    if (st === "run") delete r.open;                                                   // another turn: the answer changed, it has to be opened again
     if (st === "done" || st === "err") r.t = Math.max(at, r.t0);
+    if (st === "done" && !r.solo && L.ref) r.ref = L.ref;
     return r;
   }
+  const toSign = (r) => !!(r && r.t && r.st === "done" && !r.solo);
+
+  /* ---------- signing: open it first, then say what you did with it ---------- */
+  function opened(conv) {
+    const L = live.get(conv), r = L && L.w && lastOf(L); if (!toSign(r)) return null;
+    return openedResult(r.id);
+  }
+  function openedResult(id) {
+    const r = D.results.find((x) => x.id === id), w = r && byId(r.w); if (!w || !toSign(r)) return null;
+    if (!r.open) { r.open = now(); save(); }
+    return r.v ? null : { id: r.id, name: w.name, src: w.src };
+  }
+  function verdict(id, v) {
+    const r = D.results.find((x) => x.id === id), w = r && byId(r.w);
+    if (!w || !toSign(r) || !VERDICTS.includes(v)) return { ok: false, error: "That result is gone." };
+    if (!r.open) return { ok: false, error: "Open it first." };
+    r.v = v; r.vt = now(); delete r.ref;
+    save(); const L = [...live.values()].find((x) => x.h === r.c);
+    return { ok: true, v, name: w.name, conv: L ? L.id : null };
+  }
+  const refOf = (id) => { const r = D.results.find((x) => x.id === id); if (!r) return null; const L = [...live.values()].find((x) => x.h === r.c); return { conv: L ? L.id : null, ref: r.ref || null }; };
 
   /* ---------- what agents.js reports ----------
      c: a conversation, or a command without one (solo). ev: load, run, wait, done, seen, err, title, end */
   function touch(c, ev) {
     if (!D || !c || !c.id || !ev) return;
+    if (now() - trimmed > DAY / 4) trim();
     const at = c.t || now(), solo = !!c.agentOnly, was = live.get(c.id);
     const L = was || { id: c.id, solo };
     L.src = String(c.src || ""); L.project = String(c.project || "").slice(0, 60); L.title = String(c.title || ""); L.at = at;
     // a command gets a new id at each run: a day counts once, or three test runs in a row would look like a habit
     L.h = convMark(solo ? L.src + "|" + L.project + "|" + L.title + "|" + dayOf(at) : c.id);
     L.p = prints(L.title); L.st = c.state || "";
+    if (!solo && (c.sid || c.url || c.cwd)) L.ref = { src: L.src, sid: String(c.sid || "").slice(0, 80), url: String(c.url || "").slice(0, 300), cwd: String(c.cwd || "").slice(0, 260) };
     live.set(c.id, L);
     if (live.size > 200) live.delete(live.keys().next().value);
     const end = ev === "done" || ev === "seen" || ev === "err";
@@ -119,7 +150,7 @@ function createWork(opts) {
     const w0 = L.w; recall(L);
     if (L.w) {
       if (ev === "run" || ev === "wait") result(L, "run", at);
-      else if (end) result(L, ev === "err" ? "err" : "done", at);
+      else if (end) { const r = result(L, ev === "err" ? "err" : "done", at); if (ev === "seen" && toSign(r) && !r.open) r.open = at; }   // it was in front of them when it ended
       else if (ev === "end") result(L, "left", at);
       else if (!w0 && (L.st === "done" || L.st === "run")) result(L, L.st, at);      // recognised late: its title came after the answer
     }
@@ -141,7 +172,7 @@ function createWork(opts) {
   function of(id) {
     const L = live.get(id); if (!L) return null;
     const w = L.w && byId(L.w);
-    if (w) return { id: w.id, name: w.name };
+    if (w) { const r = lastOf(L); return { id: w.id, name: w.name, r: toSign(r) ? { id: r.id, open: !!r.open, v: r.v || "" } : null }; }
     return L.sug ? { sug: L.sug.n } : null;
   }
 
@@ -191,18 +222,20 @@ function createWork(opts) {
   /* ---------- the Workflows page ---------- */
   function view() {
     const t = now(), from = t - SEEN_DAYS * DAY;
+    const line = (r) => ({ id: r.id, w: r.w, t: r.t, st: r.st, open: !!r.open, v: r.v || "", vt: r.vt || 0, sign: toSign(r) && !r.v && r.t > t - SIGN_DAYS * DAY });
     return {
       owner: D.owner || "",
+      todo: D.results.filter((r) => toSign(r) && !r.v && r.t > t - SIGN_DAYS * DAY && byId(r.w)).sort((a, b) => b.t - a.t).slice(0, 40).map((r) => ({ ...line(r), name: byId(r.w).name, src: byId(r.w).src })),
       list: D.workflows.map((w) => {
         const R = D.results.filter((r) => r.w === w.id && (r.t || r.t0) > from), ended = R.filter((r) => r.t);
         return { id: w.id, name: w.name, src: w.src, project: w.project, produces: w.produces, owner: w.owner, checkedBy: w.checkedBy, created: w.created, solo: !!w.solo,
-          runs: ended.length, running: R.some((r) => r.st === "run"), last: ended.length ? Math.max(...ended.map((r) => r.t)) : 0,
-          results: ended.sort((a, b) => b.t - a.t).slice(0, 40).map((r) => ({ id: r.id, t: r.t, st: r.st })) };
+          runs: ended.length, n: Object.fromEntries(VERDICTS.map((v) => [v, ended.filter((r) => r.v === v).length])), sign: ended.filter((r) => line(r).sign).length, running: R.some((r) => r.st === "run"), last: ended.length ? Math.max(...ended.map((r) => r.t)) : 0,
+          results: ended.sort((a, b) => b.t - a.t).slice(0, 40).map(line) };
       }).sort((a, b) => (b.last || b.created) - (a.last || a.created))
     };
   }
 
   load();
-  return { touch, forget, rename, of, create, decline, update, remove, detach, view, flush: () => { if (timer) write(); }, _data: () => D };
+  return { touch, forget, rename, of, opened, openedResult, verdict, refOf, create, decline, update, remove, detach, view, flush: () => { if (timer) write(); }, _data: () => D };
 }
 module.exports = { createWork, words, alike };
