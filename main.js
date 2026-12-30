@@ -1990,7 +1990,8 @@ app.whenReady().then(async () => {
   setTimeout(reviewNudge, LOGIN ? 70000 : 25000); setInterval(reviewNudge, 30 * 60000);
   if (!SELFTEST) { setTimeout(() => { slotCheck(); wrapCheck(); }, LOGIN ? 80000 : 30000); setInterval(() => { slotCheck(); wrapCheck(); }, 30000); }
   setInterval(themeTick, 60000);
-  handleArgv(process.argv); macUp = true; macLinks.splice(0).forEach((u) => handleArgv([u]));
+  handleArgv(process.argv);
+  macUp = true; macLinks.splice(0).forEach((u) => handleArgv([u]));
 });
 app.on("second-instance", (_e, argv) => { if (!handleArgv(argv)) openHub(); });   // clicking Orbomi's icon again opens the app
 app.on("will-quit", () => {
