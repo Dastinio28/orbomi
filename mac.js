@@ -51,7 +51,8 @@ function native() {
       } finally { release(l); }
     },
     // "Back to work": the app steps back, as with Command H
-    minimize(pid) { try { const a = byPid(cls("NSRunningApplication"), sel("runningApplicationWithProcessIdentifier:"), Number(pid)); return !!a && plain(a, sel("hide")); } catch (_) { return false; } },
+    minimize(pid) { try {   // hides the whole app; what hide answers is not reliable
+      const a = byPid(cls("NSRunningApplication"), sel("runningApplicationWithProcessIdentifier:"), Number(pid)); if (a) plain(a, sel("hide")); return !!a; } catch (_) { return false; } },
     buttons() { try { return button(0, 0) || button(0, 1); } catch (_) { return false; } },
     envChanged: () => true
   };
