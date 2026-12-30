@@ -1,0 +1,25 @@
+This is Orbomi, running on Windows. If you can't open it on your computer, this video shows you what you would see. Everything here is the real app, filmed on a real desktop, with test data.
+
+You install it from the link on our page. Windows may show a warning, because the beta isn't signed yet. Choose More info, then Run anyway.
+
+Orbomi then lives in a corner of your desktop. We made her bigger for this video. You connect your agents once, from the Agents page. For Claude Code, that adds a few hooks, and what they report stays on your computer.
+
+First, a focus. I start twenty-five minutes, and the timer sits in her hands.
+
+While it runs, two agent turns finish, a deploy fails, and three emails arrive. Nothing pops up. You only see a small red dot appear around her.
+
+Then Claude Code asks for permission to run a command. That's a decision, so it comes through. I click Allow once. The agent receives the answer, and carries on.
+
+I moved the clock forward here, to the end of the focus. One bubble tells me what was kept. I open the recap. Every line says what happened, when, and why it was kept for later.
+
+Next, the board. Each conversation is a card. It starts in Working. When the agent stops, the card moves to Done. When it needs an answer, it moves to Needs you. This time I say Deny, and the agent is told.
+
+Now, workflows. I've asked for the same weekly report twice. On the third time, Orbomi offers to make it a workflow. I give it a name, what it produces, and who answers for it.
+
+The three results are waiting for my word. The buttons stay off until I've opened the result. Then I can say Checked, Fixed, or Tossed.
+
+Here, a deploy fails. Then it works again, and she asks what fixed it. I write one line. When it fails again, she shows me that line, with who wrote it, and when.
+
+Last, the week. You can promise three things, and each one has a date. If you try to add a fourth, she says no, and tells you why.
+
+That's Orbomi. You can download the beta from our page, and the code is on GitHub.

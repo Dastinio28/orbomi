@@ -1,0 +1,30 @@
+{
+ "file": "3-workflow.mp4",
+ "seconds": 25.7,
+ "marks": [
+  {
+   "t": 0.01,
+   "what": "the same request, twice already"
+  },
+  {
+   "t": 2.42,
+   "what": "third time: Orbomi proposes a workflow"
+  },
+  {
+   "t": 8.38,
+   "what": "it gets a name and an owner"
+  },
+  {
+   "t": 13.49,
+   "what": "the workflow exists, its three runs with it"
+  },
+  {
+   "t": 17.95,
+   "what": "the result is opened first"
+  },
+  {
+   "t": 21.52,
+   "what": "then signed: Checked, Fixed or Tossed"
+  }
+ ]
+}

@@ -1,0 +1,38 @@
+{
+ "file": "1-focus.mp4",
+ "seconds": 33.9,
+ "marks": [
+  {
+   "t": 0,
+   "what": "Orbomi idle on the desktop"
+  },
+  {
+   "t": 2.2,
+   "what": "a 25 minute focus starts"
+  },
+  {
+   "t": 7.42,
+   "what": "two agent turns finish, one deploy fails, three emails arrive: nothing on screen"
+  },
+  {
+   "t": 13.97,
+   "what": "an agent needs a decision: the only thing that gets through"
+  },
+  {
+   "t": 18.98,
+   "what": "Allow once, answered from the desktop"
+  },
+  {
+   "t": 22.59,
+   "what": "the focus ends (cut here: time is moved forward)"
+  },
+  {
+   "t": 22.61,
+   "what": "one bubble says what was kept"
+  },
+  {
+   "t": 26.93,
+   "what": "the recap: each line with its reason"
+  }
+ ]
+}

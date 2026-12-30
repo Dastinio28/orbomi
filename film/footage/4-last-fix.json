@@ -1,0 +1,22 @@
+{
+ "file": "4-last-fix.mp4",
+ "seconds": 21.5,
+ "marks": [
+  {
+   "t": 1.47,
+   "what": "the deploy fails"
+  },
+  {
+   "t": 7.07,
+   "what": "it works again: what fixed it?"
+  },
+  {
+   "t": 11.86,
+   "what": "one line, kept"
+  },
+  {
+   "t": 15.64,
+   "what": "it fails again: last time's fix is in the bubble"
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "file": "5-week.mp4",
+ "seconds": 23.7,
+ "marks": [
+  {
+   "t": 0,
+   "what": "nothing promised yet"
+  },
+  {
+   "t": 6.43,
+   "what": "a first commitment"
+  },
+  {
+   "t": 15.76,
+   "what": "three: the week is full"
+  },
+  {
+   "t": 19.24,
+   "what": "a fourth is refused, with the reason"
+  }
+ ]
+}

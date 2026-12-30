@@ -6,3 +6,7 @@ hook/*.exe
 *.log
 progress.md
 task_plan*.md
+
+# the films of VentureForge: work and results stay on the PC
+film/work/
+film/out/

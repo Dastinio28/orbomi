@@ -1,0 +1,25 @@
+You start an AI agent. Then a second one. Then you wait... so you open something else. And every few minutes, you go back to check. Is it done? Is it stuck? Is it waiting for me?
+
+The agents do the work. But you became the one who watches them.
+
+This is Orbomi. She sits on your Windows desktop, and she watches them for you.
+
+I start a focus. Twenty-five minutes. From now on, she guards the door.
+
+Right now, an agent just finished. A deploy failed. Three emails came in. And on my screen... nothing. None of that needs me yet.
+
+But this does. Claude Code wants to delete a folder, and it can't go on without an answer. So this one gets through. I allow it once, right here, without opening a terminal. And I'm back to work.
+
+When the focus ends, she gives me everything she kept. What finished, what failed, who wrote. And next to each line, the reason why it could wait.
+
+If I want the whole picture, it's one board. What needs me, what's working, what's done, what failed.
+
+Orbomi also notices what comes back. The third time I ask for the same report, she offers to make it a workflow. Someone answers for it. And a result only counts once a person has opened it, and said: checked, fixed, or tossed.
+
+And when something breaks, she remembers. The deploy works again, so she asks what fixed it. One line. The next time it fails, that line is already there.
+
+Orbomi is for people who work with several AI agents, and still need to think. Developers, freelancers, small teams.
+
+She keeps titles and states, not your conversations. And she never gives anyone a score.
+
+Your agents can run all day. You shouldn't have to watch them. Orbomi. In beta, for Windows.
