@@ -1074,11 +1074,7 @@ function renderAgentsCard(list) {
   if (open.card === "agents") { sendRects(); sendPanel(); layoutUI(); }
 }
 $("#ag-all").addEventListener("click", () => { setBar(false); api.openHub("agents"); });
-api.onConvs((list) => {
-  renderAgentsCard(list);
-  const c = Q.cur && Q.cur.vd && list.find((x) => x.wf && x.wf.r && x.wf.r.id === Q.cur.vd.id);         // signed in the app meanwhile: she doesn't ask any more
-  if (c && c.wf.r.v) { Q.cur = null; hideBubble("act"); }
-});
+api.onConvs((list) => renderAgentsCard(list));
 setInterval(() => { if (CONVS.length) renderAgentsCard(CONVS); }, 30000);   // times move on, and an hour later they leave
 function setBarCard(name, tries) { const go = () => setCard(name);
   if (!open.bar && barBusy && (tries || 0) < 12) { setTimeout(() => setBarCard(name, (tries || 0) + 1), 150); return; }   // 0.9.6: the bar is still closing: a card never opens without it
@@ -1125,10 +1121,18 @@ function agentSay(a) {
   else if (a.state === "idle") nsay("unk", key, who + " stopped without a result" + topic + ".", 9000, read, brand, "", row);
   else if (a.state === "err") { if (!inFocus) v.poke(); const f = a.work && a.work.fix; nsay("err", key, (a.work && a.work.name ? "“" + a.work.name + "”" : who) + " failed" + topic + "." + (f ? " Last time: “" + f.text + "” (" + VS.fixBy(f) + ")." : ""), f ? 20000 : 7000, f ? { label: "See", run: () => api.openHub("agents") } : null, brand, "", { ...row, wf: a.work && a.work.id }); }
 }
+// a result has its answer, wherever it was given: she doesn't ask any more, on screen, in the queue or in the quick keys
+function signed(id) {
+  const other = (n) => !(n.vd && n.vd.id === id), shown = !bub.classList.contains("out");
+  Q.list = Q.list.filter(other); Q.held = Q.held.filter(other);
+  if (keysVd && keysVd.id === id) { keysVd = null; if (shown && bub.classList.contains("keys")) { hideBubble("keys"); return; } }
+  if (Q.cur && !other(Q.cur)) { Q.cur = null; if (shown) { hideBubble("act"); return; } }
+  qMore();
+}
 // what the person did with a result, from her bubble or her card
 async function sign(r, k) {
   const a = await api.workVerdict(r.id, k).catch(() => null), ok = a && a.ok;
-  Q.list = Q.list.filter((x) => x.key !== "vd:" + r.id); if (Q.cur && Q.cur.key === "vd:" + r.id) Q.cur = null;
+  signed(r.id);
   say(ok ? { ok: "Checked. Noted.", fix: "Fixed by you. Noted.", toss: "Tossed. Noted." }[k] : (a && a.error) || "That didn't work. Try again.", 2600);
 }
 // a workflow that failed works again: one line for the next time, asked once
@@ -1383,6 +1387,7 @@ api.onCommand((c) => {
   else if (c.type === "agent") agentSay(c.a);
   else if (c.type === "away") awaySay(c);
   else if (c.type === "verdict") verdictSay(c.r);
+  else if (c.type === "signed") signed(c.id);
   else if (c.type === "fixed") fixedSay(c.f);
   else if (c.type === "stuck") stuckSay(c.s, c.more);
   else if (c.type === "workSuggest") { const cv = CONVS.find((x) => x.id === c.id); nsay("nudge", "wf:" + c.id, "“" + String(c.title || "").slice(0, 60) + "” came back " + c.n + " times. Make it a workflow?", 15000, { label: "See it", run: () => api.openHub("workflows") }, cv ? brandOfKind(cv.src) : ""); }

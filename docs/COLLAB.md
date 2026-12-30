@@ -15,6 +15,7 @@ Update this file in your first and last commit of each task (see `AGENTS.md`). O
 
 | Date | Who | Topic | PR |
 |---|---|---|---|
+| 2026-12-30 | Dastan | 0.9.8: once a result is signed, wherever it was, she stops asking about it: bubble, queue and quick keys (`signed` in renderer/app.js). Before, a key pressed after could change the answer. Played in `tools/verdict-ui-test.js` | dastan/verdict-once |
 | 2026-12-30 | Dastan | 0.9.7: Orbomi for Mac (macOS 12 or later, Apple chip and Intel). `mac.js` does what the Windows helpers do, without asking for any permission; one line in Terminal installs it with no warning (`tools/mac/install.sh`), and it updates itself. Built and tested on GitHub's Macs (`.github/workflows/mac.yml`), fetched by `tools/mac/fetch.js`, then published with the Windows files by `tools/publish-release.js` | dastan/mac |
 | 2026-12-29 | Dastan | 0.9.6: a focus keeps what is not a decision and gives it back as a recap, each line with its reason (`renderer/recap.js`, in memory only, one hour). Agent signals are no longer guessed: new state Unknown. Several permission questions of one session each keep their place | dastan/focus-recap |
 | 2026-12-29 | Dastan | 0.9.5: release of the seven workflow branches (#9 to #15). The views of the leadership stay off (`LIVE` false in `company.js`) | dastan/release-0.9.5 |
