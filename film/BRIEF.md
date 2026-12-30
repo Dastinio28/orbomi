@@ -7,7 +7,7 @@ For Walker's Claude Code. Everything needed is on this branch: the skills (`.cla
 | | Film 1: the demo | Film 2: the walkthrough |
 |---|---|---|
 | Why | Required: "a demo video of up to 3 minutes showing the problem, the product and who it's for" | Orbomi only runs on Windows. The rules accept "a video that shows it working if judges can't open it directly" |
-| Length | **2:20 to 2:50. Never over 3:00** | 3:00 to 4:00 |
+| Length | **2:00 to 2:45. Never over 3:00** | 3:00 to 4:00 |
 | Tone | A story: a problem, an answer | A calm, honest tour, in order, nothing skipped |
 | File | `film/out/orbomi-demo.mp4` | `film/out/orbomi-walkthrough.mp4` |
 
@@ -50,15 +50,15 @@ A focus companion for the Windows desktop. An animated mascot (we say "she") wat
 
 ## 4. The footage
 
-2880x1620, 30 fps, no sound. Each clip has a `.json` with the second at which each thing happens (`marks`).
+2880x1620, 30 fps, no sound. Each clip has a `.json` with the second at which each thing happens (`marks`), right to about 0.5 s: look at the frame before you place a cut.
 
 | Clip | Length | What happens |
 |---|---|---|
-| `1-focus` | 34 s | A focus starts. Two turns finish, a deploy fails, three emails arrive: silence. One permission question gets through, Allow once. The focus ends, the recap opens |
-| `2-board` | 19 s | Three agents start, one is done, one needs an answer: Deny |
-| `3-workflow` | 26 s | The third similar request, the proposal, the form, the result opened, then Checked |
-| `4-last-fix` | 22 s | A deploy fails, works again, "What fixed it?", fails again with last time's line |
-| `5-week` | 24 s | Three commitments, the fourth is refused |
+| `1-focus` | 36 s | A focus starts. Two turns finish, a deploy fails, three emails arrive: silence. One permission question gets through, Allow once. The focus ends, the recap opens |
+| `2-board` | 21 s | Three agents start, one is done, one needs an answer: Deny |
+| `3-workflow` | 28 s | The third similar request, the proposal, the form, the result opened, then Checked |
+| `4-last-fix` | 24 s | A deploy fails, works again, "What fixed it?", fails again with last time's line |
+| `5-week` | 26 s | Three commitments, the fourth is refused |
 
 She stands around the middle right of the frame and is bigger than in real life, so that you can zoom in. On the Agents page, the cards under the board say "Not connected" because the footage uses a test rig: keep them out of the frame.
 
@@ -74,17 +74,17 @@ On a Mac, work with the clips above. They cover both scripts.
 
 ## 5. Film 1, shot by shot
 
-Voice: `film/script-demo.txt`, one paragraph per take. Times are a guide; the voice decides.
+Voice: `film/script-demo.txt`, one paragraph per take. The synthetic voice speaks for 1:46; pauses and held shots make the rest. Times are a guide; the voice decides.
 
 | Time | Voice (paragraph) | Picture |
 |---|---|---|
 | 0:00-0:16 | 1. You start an AI agent... | No product yet. Plain lavender background. Simple cards named "Agent 1", "Agent 2", "Agent 3" pile up, a cursor runs from one to the next, faster and faster: "Done?" "Stuck?" "Waiting for me?" This is an illustration: it must not look like a real product, ours or anyone's |
 | 0:16-0:22 | 2. The agents do the work... | Everything stops. One line of text, the noise drops |
-| 0:22-0:30 | 3. This is Orbomi | `1-focus` from 0 s, close on her. Her name on screen. Small: "Real app, test data" |
-| 0:30-0:36 | 4. I start a focus | `1-focus` from 2.2 s: the timer, "I'll guard the door" |
-| 0:36-0:48 | 5. Right now... | `1-focus` from 7.4 s. She stays calm. Beside her, outside the app, three small lines of text appear with the voice and fade: "agent finished", "deploy failed", "3 emails". Then hold the silence for one second |
-| 0:48-1:04 | 6. But this does | `1-focus` from 14 s, tight on the bubble, then the click on Allow once |
-| 1:04-1:17 | 7. When the focus ends | `1-focus` from 22.6 s: the bubble, the click, slow move down the recap |
+| 0:22-0:30 | 3. This is Orbomi | `1-focus` from 1 s, close on her. Her name on screen. Small: "Real app, test data" |
+| 0:30-0:36 | 4. I start a focus | `1-focus` from 4.3 s: the timer, "I'll guard the door" |
+| 0:36-0:48 | 5. Right now... | `1-focus` from 9.5 s. She stays calm. Beside her, outside the app, three small lines of text appear with the voice and fade: "agent finished", "deploy failed", "3 emails". Then hold the silence for one second |
+| 0:48-1:04 | 6. But this does | `1-focus` from 16 s, tight on the bubble, then the click on Allow once |
+| 1:04-1:17 | 7. When the focus ends | `1-focus` from 24.7 s: the bubble, the click, slow move down the recap |
 | 1:17-1:27 | 8. The whole picture | `2-board`, close on the four columns |
 | 1:27-1:46 | 9. What comes back | `3-workflow`: the proposal, the name typed (sped up), then Open and Checked |
 | 1:46-2:00 | 10. She remembers | `4-last-fix`: the question, the line typed, then the next failure |

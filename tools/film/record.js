@@ -49,7 +49,10 @@ async function film(name, A, play) {
   const t0 = Date.now(), end = new Promise((r) => ff.on("exit", r));
   A.mark = (what) => { marks.push({ t: +((Date.now() - t0) / 1000).toFixed(2), what }); };
   let err = null; try { await play(); } catch (e) { err = e; }
-  ff.stdin.write("q"); await end; fs.writeFileSync(path.join(OUT, name + ".json"), JSON.stringify({ file: name + ".mp4", seconds: +((Date.now() - t0) / 1000).toFixed(1), marks }, null, 1));
+  const stop = (Date.now() - t0) / 1000; ff.stdin.write("q"); await end;
+  // the film starts about two seconds before ffmpeg says so: the marks are counted from its real first picture
+  const len = +require("child_process").spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { encoding: "utf8" }).stdout, late = Math.max(0, len - stop); marks.forEach((m) => { m.t = +(m.t + late).toFixed(2); });
+  fs.writeFileSync(path.join(OUT, name + ".json"), JSON.stringify({ file: name + ".mp4", seconds: +len.toFixed(1), marks }, null, 1));
   if (err) throw err; console.log("filmed  " + name + "  " + marks.length + " marks");
 }
 const hook = (A, ev, sid, dir, more) => A.post("/hook/claude", Object.assign({ hook_event_name: ev, session_id: sid, cwd: "C:\\work\\" + dir }, more));
