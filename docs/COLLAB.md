@@ -6,7 +6,7 @@ Update this file in your first and last commit of each task (see `AGENTS.md`). O
 
 | Branch | Who | Topic | Files touched |
 |---|---|---|---|
-| | | Nothing right now | |
+| dastan/mac | Dastan | Orbomi for Mac: `mac.js` (what the Windows helpers do, without any permission), `tools/mac/` (build, install.sh, test), `.github/workflows/mac.yml` | main.js, agents.js, native.js, media.js, team.js, renderer/hub.js, renderer/app.js |
 
 ## Ideas / to do
 

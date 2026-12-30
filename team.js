@@ -81,6 +81,7 @@ function regValue(hive, name = "Orbomi") {
 async function policyCode() {
   if (process.env.ORBOMI_TEAMCODE) return parseCode(process.env.ORBOMI_TEAMCODE);
   if (process.env.ORBOMI_USERDATA) return null;                       // tests ignore machine policies
+  if (process.platform === "darwin") return parseCode((await require("./mac.js").policyCode()) || "");
   for (const name of ["Orbomi", "Vulqen"]) {
     const a = await regValue("HKLM", name); if (a) return a;
     const b = await regValue("HKCU", name); if (b) return b;

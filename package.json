@@ -39,6 +39,7 @@
       "company.js",
       "demo.js",
       "desktop.js",
+      "mac.js",
       "mail.js",
       "oauth.json",
       "renderer/**",

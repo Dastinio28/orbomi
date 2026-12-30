@@ -718,7 +718,7 @@ const tour = { on: false, i: 0 };
 function tourShow() {
   const st = TOUR[tour.i];
   setBubbleLogo("");
-  const pk = String((SET.keys && SET.keys.palette) || "").replace(/Control/g, "Ctrl");
+  const pk0 = String((SET.keys && SET.keys.palette) || ""), pk = api.platform === "darwin" ? pk0.replace(/Control/g, "⌃").replace(/Alt/g, "⌥").replace(/Shift/g, "⇧").replace(/Super/g, "⌘").replace(/\+/g, " ") : pk0.replace(/Control/g, "Ctrl");
   bub.querySelector(".txt").innerHTML = pk ? st.t.replace("{keys}", pk) : st.t.replace(/ <b>\{keys\}<\/b>[^.]*\./, "");
   $("#bub-act").hidden = true;
   document.querySelectorAll("#tour-dots i").forEach((d, k) => d.classList.toggle("on", k === tour.i));

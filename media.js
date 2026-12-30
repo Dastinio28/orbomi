@@ -3,7 +3,7 @@
    they like. Orbomi never starts it on its own. Play opens the playlist (the desktop app when it is installed) or
    resumes it; pause goes through Windows media controls (the same ones as the keyboard's play/pause keys).
    Orbomi plays no sound of its own, and a music app or site is never counted as a distraction. */
-const { execFile } = require("child_process");
+const { execFile } = require("child_process"), Mac = require("./mac.js");
 
 const BROWSERS = "chrome|msedge|edge|firefox|brave|opera|vivaldi|arc";
 // several entries can share a service: full links first, then the short links the apps' Share buttons copy
@@ -39,7 +39,7 @@ function detect(text) {
 // the playlist id of a YouTube or YouTube Music link: its pages are never blocked, even inside youtube.com
 function listId(url) { const d = detect(url); return d && (d.id === "youtube" || d.id === "ytmusic") ? d.m[1] : null; }
 
-const hasProto = (p) => new Promise((res) => execFile("reg", ["query", "HKCR\\" + p, "/ve"], { windowsHide: true }, (err) => res(!err)));
+const hasProto = (p) => Mac.on ? Mac.hasProto(p) : new Promise((res) => execFile("reg", ["query", "HKCR\\" + p, "/ve"], { windowsHide: true }, (err) => res(!err)));
 /* what to open: the desktop app when it is installed, the web player otherwise */
 async function target(url) {
   const d = detect(url); if (!d) return null;
@@ -71,6 +71,7 @@ foreach ($s in $mgr.GetSessions()) {
   [Console]::Out.WriteLine($id + '|' + $st + '|' + $r)
 }`;
 function control(act, re) {
+  if (Mac.on) return Mac.media(act, re || "");
   return new Promise((resolve) => {
     const enc = Buffer.from(PS(act, re || ""), "utf16le").toString("base64");
     execFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", enc], { windowsHide: true, encoding: "utf8", timeout: 15000 }, (err, out) => {

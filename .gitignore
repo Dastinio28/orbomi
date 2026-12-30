@@ -6,3 +6,4 @@ hook/*.exe
 *.log
 progress.md
 task_plan*.md
+dist-mac/

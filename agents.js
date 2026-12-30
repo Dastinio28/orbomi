@@ -9,7 +9,7 @@
    and only for an hour after they were last used.
    While Orbomi is closed, orbomi-hook.exe keeps Claude Code events in inbox.jsonl; they are read at the next start. */
 const http = require("http"), fs = require("fs"), path = require("path"), os = require("os"), crypto = require("crypto");
-const { execFile } = require("child_process");
+const { execFile } = require("child_process"), Mac = require("./mac.js"), MAC = Mac.on;
 
 const PORTS = process.env.ORBOMI_AGENT_PORT ? [Number(process.env.ORBOMI_AGENT_PORT)] : [47821, 47822, 47823, 47824, 47825, 47826, 47827, 47828, 47829, 47830];
 const KEEP_DONE = 10 * 60000, KEEP_RUN = 3 * 3600000, MAX = 12;
@@ -573,11 +573,12 @@ function createAgents(opts) {
   function stop() { for (const p of [...perms.values()]) permEnd(p, null); try { if (server) server.close(); } catch (_) {} clearInterval(expTimer); cxRun(false); saveConvs(true); }
 
   /* ---------- the hook program, copied next to orbomi.cmd so its path never changes with updates ---------- */
-  const cliDir = () => process.env.ORBOMI_CLI_DIR || path.join(process.env.LOCALAPPDATA || os.homedir(), "Orbomi", "bin");
-  const hookExe = () => path.join(cliDir(), "orbomi-hook.exe");
-  const defaultDir = () => path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "Orbomi");
+  const cliDir = () => process.env.ORBOMI_CLI_DIR || MAC && Mac.binDir() || path.join(process.env.LOCALAPPDATA || os.homedir(), "Orbomi", "bin");
+  const hookExe = () => path.join(cliDir(), MAC ? Mac.ID.hook : "orbomi-hook.exe");
+  const defaultDir = () => MAC ? Mac.dataDir() : path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "Orbomi");
   const dirArg = () => (path.resolve(dir).toLowerCase() === path.resolve(defaultDir()).toLowerCase() ? [] : ["--dir", dir]);
   function hookFresh() {
+    if (MAC) { try { return fs.readFileSync(hookExe(), "utf8") === Mac.HOOK; } catch (_) { return false; } }
     try { return !!opts.hookSrc && fs.existsSync(hookExe()) && fs.readFileSync(hookExe()).equals(fs.readFileSync(opts.hookSrc)); } catch (_) { return false; }
   }
   function installLogos() {
@@ -591,6 +592,7 @@ function createAgents(opts) {
     } catch (e) { log("logos " + e.message); }
   }
   function installHook() {
+    if (MAC) { try { Mac.put(hookExe(), Mac.HOOK); return true; } catch (e) { log("hook program " + e.message); return false; } }
     if (!opts.hookSrc || !fs.existsSync(opts.hookSrc)) return false;
     installLogos();
     if (hookFresh()) return true;
@@ -608,7 +610,7 @@ function createAgents(opts) {
   // a permission question waits for the answer given in Orbomi; Orbomi closed: curl fails at once and Claude Code asks as usual
   const claudePerm = () => `curl -s -m ${Math.round(PERM_HOLD / 1000) + 5} -X POST -H "X-Orbomi-Token: ${token}" -H "Content-Type: application/json" --data-binary @- http://127.0.0.1:${port}/hook/claude-perm || true`;
   const claudeCmd = (ev) => (ev === "PermissionRequest" ? claudePerm() : ev === "PostToolUse" || !opts.hookSrc ? claudeCurl() : claudeExe());
-  const ours = (h) => h && typeof h.command === "string" && (h.command.includes("/hook/claude") || /(orbomi|vulqen)-hook\.exe"? claude/.test(h.command));
+  const ours = (h) => h && typeof h.command === "string" && (MAC && h.command.includes("/" + Mac.ID.hook + '" claude') || h.command.includes("/hook/claude") || /(orbomi|vulqen)-hook\.exe"? claude/.test(h.command));
   function readClaude() {
     const f = claudeFile();
     if (!fs.existsSync(f)) return { f, j: {} };
@@ -766,11 +768,13 @@ function createAgents(opts) {
 
   /* ---------- `orbomi run <command>`: a small .cmd on the user's PATH ---------- */
   function cliStatus() {
+    if (MAC) { const f = path.join(cliDir(), "orbomi"); return { state: !fs.existsSync(f) ? "off" : fs.readFileSync(f, "utf8") === Mac.CLI ? "on" : "stale", dir: cliDir() }; }
     const f = path.join(cliDir(), "orbomi.cmd");
     if (!fs.existsSync(f)) return { state: "off", dir: cliDir() };
     return { state: fs.readFileSync(f, "utf8") === CLI ? "on" : "stale", dir: cliDir() };
   }
   function installCli() {
+    if (MAC) { try { Mac.put(path.join(cliDir(), "orbomi"), Mac.CLI); if (!process.env.ORBOMI_CLI_DIR) Mac.addToPath(); return Promise.resolve(cliStatus()); } catch (_) { return Promise.resolve({ state: "error", error: "Can't write the orbomi command." }); } }
     return new Promise((resolve) => {
       try { fs.mkdirSync(cliDir(), { recursive: true }); fs.writeFileSync(path.join(cliDir(), "orbomi.cmd"), CLI); }
       catch (e) { return resolve({ state: "error", error: "Can't write the orbomi command." }); }

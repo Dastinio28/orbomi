@@ -1,0 +1,55 @@
+# Builds and tests Orbomi for Mac on GitHub's Macs. Publishes nothing: the files are picked up by tools/publish-release.js.
+name: mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "dastan/mac*"]
+    paths: ["*.js", "package*.json", "renderer/**", "extension/**", "build/**", "tools/mac/**", ".github/workflows/mac.yml"]
+permissions:
+  contents: read
+concurrency: { group: "mac-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Google sign-in for Gmail (the same file as in the Windows build)
+        env: { OAUTH: "${{ secrets.ORBOMI_OAUTH_JSON }}" }
+        run: if [ -n "$OAUTH" ]; then printf %s "$OAUTH" > oauth.json; else echo "no oauth.json, Gmail stays off"; fi
+      - run: node tools/mac/build.js
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: "dist-mac/*.*", compression-level: 0, retention-days: 14 }
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-14, macos-15, macos-15-intel, macos-26] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v4
+        with: { name: mac, path: dist-mac }
+      - run: PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save --ignore-scripts --omit=dev playwright
+      - run: node tools/mac/smoke.js smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "smoke-${{ matrix.os }}", path: smoke, retention-days: 7 }
+  ui:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save playwright
+      - name: the same tests as on Windows
+        run: |
+          export ELECTRON="$PWD/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"; bad=0
+          for t in work-test week-test core-test recap-test work-ui-test verdict-ui-test lastfix-ui-test recap-ui-test week-ui-test demo-ui-test; do echo "== $t"; node tools/$t.js > "$t.log" 2>&1 || { bad=1; echo "FAILED $t"; grep -E "FAIL|Error" "$t.log" | head -12; }; tail -1 "$t.log"; done; exit $bad

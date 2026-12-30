@@ -15,7 +15,25 @@ document.documentElement.classList.toggle("web", WEB);
 const SV = window.OrbomiSync || {};
 const WEB_URL = SV.WEB || "https://orbomi.web.app", DL_URL = SV.DOWNLOAD || "https://github.com/Dastinio28/orbomi/releases/latest/download/Orbomi-Setup.exe";
 let SYNC = { enabled: false };
-function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 1900); }
+/* On a Mac (0.9.7): the same sentences, with the Mac's words. Only Orbomi's own texts go through here, never the user's. */
+const MAC = !WEB && api.platform === "darwin";
+const MAC_WORDS = [["Windows notification when", "Notification when"], ["When Orbomi is asleep or closed", "When Orbomi is asleep or hidden"], ["Away or closed, Windows tells you.", "Away, a notification tells you."], ["No Windows notifications, then.", "No notifications, then."],
+  ["Start with Windows", "Open at sign-in"], ["Start me from the shortcut.", "Open me from Applications."], ["Follow Windows", "Follow macOS"], ["I'll follow Windows.", "I'll follow macOS."], ["Same as Windows: Settings, Personalization, Colors.", "Same as macOS: System Settings, Appearance."],
+  ["encrypted by Windows", "encrypted with a key in your Keychain"], ["Windows draws without", "macOS draws without"], ["I'll stay above your windows.", "I'll stay above your windows."], ["Windows can cover me now.", "Other windows can cover me now."],
+  ["Their desktop apps on this PC, and their sites in Chrome or Edge with the Orbomi extension.", "Their sites in Chrome or Edge, with the Orbomi extension."], ["Window titles are read on this PC and never sent anywhere.", "On a Mac, Orbomi only knows which app is in front, never what its window says."],
+  ["when a distracting site is in the window in front.", "when a distracting app is in front, or a distracting site opens in Chrome or Edge with the Orbomi extension."], ["when one of these words is in the title of the window in front.", "when one of these apps is in front. In Chrome or Edge, the Orbomi extension watches these sites."], ["I'll keep an eye on window titles.", "I'll keep an eye on what's in front."],
+  ["During a focus she asks before one opens.", "During a focus she asks before one opens in Chrome or Edge, with the Orbomi extension."],
+  ["These apps can't send you notifications while a focus runs. They come back as they were when it ends.", "In Chrome or Edge, these sites can't send you notifications while a focus runs. To silence apps too, turn on a macOS Focus."], ["In Chrome or Edge, the sites go quiet through the Orbomi extension (see Behavior).", "It goes through the Orbomi extension (see Behavior)."],
+  ["People watching a screen share or a recording don't.", "Many apps that share or record the screen leave her out. The most recent ones may still show her."], ["The Outlook app or outlook.com:", "outlook.com in Chrome or Edge:"], ["Keep the Outlook app open on Mail, or outlook.com", "Keep outlook.com open"],
+  ["Click <i>Load unpacked</i>, paste the folder Orbomi copies (Ctrl+V), then <i>Select folder</i>.", "Click <i>Load unpacked</i>, press ⌘ ⇧ G, paste the folder Orbomi copies (⌘ V), Enter, then <i>Select</i>."], ["Ctrl+V", "⌘ V"], ["Add Ctrl, Alt or Win to", "Add ⌃, ⌥ or ⌘ to"]];
+const mt = (s) => { if (!MAC || typeof s !== "string") return s; for (const [a, b] of MAC_WORDS) if (s.includes(a)) s = s.split(a).join(b); return s.replace(/\b(this|your|This|Your|the) PC\b/g, "$1 Mac"); };
+if (MAC) {
+  document.documentElement.classList.add("mac");
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) { if (n.parentElement.closest("script,style,.web-only")) continue; const t = n.parentElement.tagName === "KBD" && n.data === "Ctrl" ? "⌘" : mt(n.data); if (t !== n.data) n.data = t; }
+  $("#quiet-more-d").hidden = true;                                       // macOS keeps no list of the apps that notify
+}
+function toast(msg) { const t = $("#toast"); t.textContent = mt(msg); t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 1900); }
 async function copy(text, msg) {
   try { if (api.copy) await api.copy(text); else await navigator.clipboard.writeText(text); toast(msg || "Link copied"); }
   catch (_) { toast("Copy failed. Select the link and copy it."); }
@@ -99,6 +117,7 @@ function react(state, ms = 1700) {
 }
 let sayTimer = null;
 function say(text) {
+  text = mt(text);
   const el = $("#voice");
   el.classList.add("swap");
   clearTimeout(sayTimer);
@@ -397,6 +416,7 @@ function syncPerf() {
   $$("[data-v]", seg).forEach((b) => b.setAttribute("aria-checked", String(b.dataset.v === m)));
   $("#perf-note").textContent = m === "full" ? "Every detail, at any cost" : m === "light" ? "Fewer images a second, no blur, less memory"
     : PERF.level === 2 ? "Light here: Windows draws without a graphics chip" : PERF.level === 1 ? (PERF.why === "chip" ? "Light here: the graphics chip is slow" : PERF.why === "memory" ? "Light here: this PC is short on memory" : "Light here: this PC has a small processor") : "Full here: this PC is fast enough";
+  $("#perf-note").textContent = mt($("#perf-note").textContent);
 }
 if ($("#seg-perf")) $$("#seg-perf [data-v]").forEach((b) => b.addEventListener("click", () => { SET.perf = b.dataset.v; api.setSettings({ perf: SET.perf }); say(PERF_SAY[SET.perf]); syncPerf(); }));
 const isLocked = (k) => { const L = SET.locked || {}; return (k === "block" && L.block) || (k === "hideInShares" && L.hideInShares); };
@@ -798,12 +818,12 @@ function renderAgents(st) {
   if (st) AG = st;
   if (!$("#conn-claude")) return;
   renderConvs();
-  $("#ag-port").textContent = AG.port ? "Everything stays on this PC." : "Starting…";
+  $("#ag-port").textContent = AG.port ? mt("Everything stays on this PC.") : "Starting…";
   for (const w of ["claude", "codex", "cli", "desk"]) {
     const s = AG[w] || { state: "off" }, card = $(w === "desk" ? "#conn-chatgpt" : "#conn-" + w), b = $("[data-conn]", card);
     const on = s.state === "on", bad = s.state === "error" || s.state === "other";
     card.classList.toggle("on", on); card.classList.toggle("bad", bad);
-    $(".c-st", card).textContent = s.error || CONN_TXT[w][s.state] || CONN_TXT[w].off;
+    $(".c-st", card).textContent = mt(s.error || CONN_TXT[w][s.state] || CONN_TXT[w].off); b.hidden = s.state === "none";
     b.textContent = w === "cli" ? (on ? "Reinstall" : "Install") : on ? "Disconnect" : "Connect";
     b.disabled = s.state === "other";
   }
@@ -826,15 +846,15 @@ function renderAgents(st) {
 let BROWSERS = null;
 function buildSetup(box) {
   if (!box || box.dataset.built) return; box.dataset.built = "1";
-  box.innerHTML = '<div class="setup-br" role="group" aria-label="Browser"></div><ol class="setup-steps">'
+  box.innerHTML = mt('<div class="setup-br" role="group" aria-label="Browser"></div><ol class="setup-steps">'
     + '<li><b>Open the extensions page</b><span class="s-page"></span><button type="button" class="btn sm" data-step="page">Open and copy</button></li>'
     + '<li><b>Turn on Developer mode</b><span class="s-dev"></span></li>'
     + '<li><b>Load unpacked</b><span>Click <i>Load unpacked</i>, paste the folder Orbomi copies (Ctrl+V), then <i>Select folder</i>.</span><button type="button" class="btn sm" data-step="folder">Copy the folder</button></li>'
-    + '</ol><p class="setup-st"><span class="dot"></span><span class="t">Waiting for the extension…</span></p>';
+    + '</ol><p class="setup-st"><span class="dot"></span><span class="t">Waiting for the extension…</span></p>');
   box.dataset.br = "chrome";
   const paint = () => {
     const br = box.dataset.br, name = br === "edge" ? "Edge" : "Chrome";
-    $(".s-page", box).innerHTML = "Orbomi opens " + name + " and copies <i>" + br + "://extensions</i>: paste it in the address bar (Ctrl+V), then Enter.";
+    $(".s-page", box).innerHTML = mt("Orbomi opens " + name + " and copies <i>" + br + "://extensions</i>: paste it in the address bar (Ctrl+V), then Enter.");
     $(".s-dev", box).textContent = br === "edge" ? "The switch in the left column of that page." : "The switch at the top right of that page.";
     $$(".setup-br .chip", box).forEach((c) => c.classList.toggle("on", c.dataset.br === br));
   };
@@ -1292,7 +1312,8 @@ if (!WEB) {
 }
 
 /* ---------- Shortcuts ---------- */
-const prettyAcc = (a) => (a ? a.replace(/Control/g, "Ctrl").replace(/Super/g, "Win").split("+").join(" + ") : "Not set");
+const accNames = (a) => (MAC ? a.replace(/Control/g, "⌃").replace(/Alt/g, "⌥").replace(/Shift/g, "⇧").replace(/Super/g, "⌘") : a.replace(/Control/g, "Ctrl").replace(/Super/g, "Win"));
+const prettyAcc = (a) => (a ? accNames(a).split("+").join(MAC ? " " : " + ") : "Not set");
 function renderKeys() {
   $$(".key-row").forEach((r) => {
     const k = r.dataset.k, b = $(".kbtn", r);
@@ -1317,7 +1338,7 @@ if (!WEB) {
     if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3); else if (/^Digit\d$/.test(e.code)) key = e.code.slice(5); else if (/^F\d{1,2}$/.test(e.code)) key = e.code; else if (e.code === "Space") key = "Space";
     if (!key) return;
     const mods = [e.ctrlKey && "Control", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean);
-    if (!mods.filter((m) => m !== "Shift").length && !/^F\d/.test(key)) { $("#keys-note").textContent = "Add Ctrl, Alt or Win to the shortcut."; return; }
+    if (!mods.filter((m) => m !== "Shift").length && !/^F\d/.test(key)) { $("#keys-note").textContent = mt("Add Ctrl, Alt or Win to the shortcut."); return; }
     KEYS = { ...KEYS, [k]: [...mods, key].join("+") }; SET.keys = { ...KEYS }; recording = null;
     api.setSettings({ keys: KEYS }); api.keysPause(false); renderKeys(); hero.v.poke(); say(prettyAcc(KEYS[k]) + ". Got it.");
   }, true);
@@ -1600,7 +1621,7 @@ const arcNow = () => (Array.isArray(SET.arc) && SET.arc.length >= 3 ? SET.arc : 
 /* ---------- all the 0.8 controls follow the settings ---------- */
 function sync080() {
   $$("#seg-theme [data-v]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.v === (SET.theme || "time"))));
-  const tn = $("#theme-note"); if (tn) tn.textContent = THEME_NOTE[SET.theme || "time"];
+  const tn = $("#theme-note"); if (tn) tn.textContent = mt(THEME_NOTE[SET.theme || "time"]);
   $$("#seg-chain [data-v]").forEach((b) => b.setAttribute("aria-checked", String(+b.dataset.v === (SET.chain || 1))));
   chainNote();
   const wa = SET.wrapAt == null ? "18:30" : SET.wrapAt;
@@ -1640,7 +1661,7 @@ function palItems(q) {
   }
   if (!WEB) add("Go to", "Settings · Advanced", "set", () => { setAdv(true); go("behavior"); });
   add("Settings", "Lively", "set", () => $("#lively").click(), livelyState().any ? (livelyState().mixed ? "Custom" : "On") : "Off");
-  for (const [v, n] of [["time", "By time of day"], ["system", WEB ? "Follow device" : "Follow Windows"], ["light", "Light"], ["dark", "Dark"]]) add("Appearance", "Appearance: " + n, "theme", () => setTheme(v), (SET.theme || "time") === v ? "On" : "");
+  for (const [v, n] of [["time", "By time of day"], ["system", WEB ? "Follow device" : "Follow Windows"], ["light", "Light"], ["dark", "Dark"]]) add("Appearance", "Appearance: " + mt(n), "theme", () => setTheme(v), (SET.theme || "time") === v ? "On" : "");
   if (!WEB) for (const p of ["calm", "coach", "strict"]) add("Profile", "Profile: " + p.charAt(0).toUpperCase() + p.slice(1), "prof", () => $(`#profiles [data-p="${p}"]`).click(), profileNow() === p ? "On" : "");
   $$(".switch[data-set]").forEach((sw) => {
     if (WEB && sw.closest(".desk-only")) return;
@@ -1811,7 +1832,7 @@ function renderMail(v) {
   }
   $$("[data-ml]").forEach((b) => { b.classList.toggle("soon", b.dataset.ml === "google" && M.google === false); });
 }
-function mlNote(t, bad) { const n = $("#ml-note"); n.hidden = !t; n.textContent = t || ""; n.classList.toggle("bad", !!bad); }
+function mlNote(t, bad) { const n = $("#ml-note"); n.hidden = !t; n.textContent = mt(t || ""); n.classList.toggle("bad", !!bad); }
 function mlForm(id) { $$(".ml-form").forEach((f) => { f.hidden = f.id !== id || !f.hidden; }); mlNote(""); const f = id && $("#" + id); if (f && !f.hidden) { const i = $("input", f); if (i) i.focus(); } }
 /* Google or Outlook, from the Inbox buttons or the first-run setup. Returns true once connected. */
 async function mailConnectFlow(k, b) {
@@ -1914,7 +1935,7 @@ if (!WEB) $("#hush-all").addEventListener("click", () => restoreHush(""));
 function renderFootKey() {
   const fk = $("#foot-key"); if (!fk) return;
   const src = SET.keys && typeof SET.keys.palette === "string" ? SET.keys : KEYS, k = (src && src.palette) || "";
-  fk.innerHTML = k ? k.replace(/Control/g, "Ctrl").replace(/Super/g, "Win").split("+").map((x) => "<kbd>" + esc(x) + "</kbd>").join("+") + ": quick keys" : "";
+  fk.innerHTML = k ? accNames(k).split("+").map((x) => "<kbd>" + esc(x) + "</kbd>").join(MAC ? " " : "+") + ": quick keys" : "";
   fk.hidden = !k;
 }
 
