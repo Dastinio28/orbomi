@@ -77,8 +77,14 @@ if (!sign) {
 
 if (DRY) process.exit(0);
 
+// The two small programs that listen to the agents are not in the repo: a fresh checkout has none, and electron-builder says nothing about it.
+execFileSync(process.execPath, [path.join(__dirname, 'build-hook.js')], { cwd: ROOT, stdio: 'inherit' });
 const cli = path.join(ROOT, 'node_modules', 'electron-builder', 'cli.js');
 execFileSync(process.execPath, [cli, '--win', '--x64', '--publish', 'never', ...extra], { cwd: ROOT, env, stdio: 'inherit' });
+
+for (const f of ['orbomi-hook.exe', 'orbomi-watch.exe']) {
+  if (!fs.existsSync(path.join(ROOT, 'dist', 'win-unpacked', 'resources', 'hook', f))) { console.error(`[build] ${f} is missing from the app: do not publish.`); process.exit(1); }
+}
 
 // Contrôle : statut Authenticode de chaque livrable.
 const pkg = require(path.join(ROOT, 'package.json'));
