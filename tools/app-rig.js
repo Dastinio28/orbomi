@@ -28,6 +28,7 @@ async function start({ out, name = "app", port = 47897, store = {}, env = {}, ar
   });
   // nothing opens on this PC during a test: what would have opened is kept, for the test to read
   await app.evaluate(({ shell }) => { global.__opened = []; shell.openExternal = async (u) => { global.__opened.push(String(u)); }; shell.openPath = async (p) => { global.__opened.push(String(p)); return ""; }; });
+  if (process.platform === "darwin") await app.evaluate(({ app: a }) => { a.getApplicationNameForProtocol = () => "Claude"; });   // as on a Mac where the Claude and Codex apps are installed
   const errors = [];
   const page = (re) => until(() => app.windows().find((w) => re.test(w.url())) || null, 60000, 250);
   const mascot = await page(/index\.html/); mascot.on("pageerror", (e) => errors.push("mascot: " + e.message));

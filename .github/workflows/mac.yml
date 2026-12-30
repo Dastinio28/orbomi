@@ -56,4 +56,4 @@ jobs:
       - name: the same tests as on Windows
         run: |
           export ELECTRON="$PWD/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"; bad=0
-          for t in ${{ matrix.tests }}; do echo "== $t"; node tools/$t.js > "$t.log" 2>&1 || { bad=1; echo "FAILED $t"; grep -E "FAIL|Error" "$t.log" | head -12; }; tail -1 "$t.log"; done; exit $bad
+          for t in ${{ matrix.tests }}; do echo "== $t"; node tools/$t.js > "$t.log" 2>&1 || { bad=1; echo "FAILED $t"; grep -vE "^(PASS|ok)" "$t.log" | tail -30; }; tail -1 "$t.log"; done; exit $bad

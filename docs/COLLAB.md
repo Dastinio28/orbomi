@@ -6,7 +6,6 @@ Update this file in your first and last commit of each task (see `AGENTS.md`). O
 
 | Branch | Who | Topic | Files touched |
 |---|---|---|---|
-| dastan/mac | Dastan | Orbomi for Mac: `mac.js` (what the Windows helpers do, without any permission), `tools/mac/` (build, install.sh, test), `.github/workflows/mac.yml` | main.js, agents.js, native.js, media.js, team.js, renderer/hub.js, renderer/app.js |
 
 ## Ideas / to do
 
@@ -16,6 +15,7 @@ Update this file in your first and last commit of each task (see `AGENTS.md`). O
 
 | Date | Who | Topic | PR |
 |---|---|---|---|
+| 2026-12-30 | Dastan | 0.9.7: Orbomi for Mac (macOS 12 or later, Apple chip and Intel). `mac.js` does what the Windows helpers do, without asking for any permission; one line in Terminal installs it with no warning (`tools/mac/install.sh`), and it updates itself. Built and tested on GitHub's Macs (`.github/workflows/mac.yml`), fetched by `tools/mac/fetch.js`, then published with the Windows files by `tools/publish-release.js` | dastan/mac |
 | 2026-12-29 | Dastan | 0.9.6: a focus keeps what is not a decision and gives it back as a recap, each line with its reason (`renderer/recap.js`, in memory only, one hour). Agent signals are no longer guessed: new state Unknown. Several permission questions of one session each keep their place | dastan/focus-recap |
 | 2026-12-29 | Dastan | 0.9.5: release of the seven workflow branches (#9 to #15). The views of the leadership stay off (`LIVE` false in `company.js`) | dastan/release-0.9.5 |
 | 2026-12-29 | Dastan | Workflows, 7 of 7: a person's month, four facts over 30 days that unfold to their lists, and the context the person writes. Same page for the person and those they answer to; nobody is scored, sorted or compared | dastan/person-facts |
