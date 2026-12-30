@@ -3,7 +3,8 @@
    - which app is in front, and its window title (distraction check, stays on this PC)
    - whether that app fills its whole screen (a game or a video), so Orbomi can step aside */
 let api = null;
-try {
+if (process.platform === "darwin") { try { api = require("./mac.js").native(); } catch (e) { module.exports.error = String(e && e.message || e); } }
+else try {
   const koffi = require("koffi");
   const u = koffi.load("user32.dll"), k = koffi.load("kernel32.dll");
   const RECT = koffi.struct("VQ_RECT", { left: "int32", top: "int32", right: "int32", bottom: "int32" });

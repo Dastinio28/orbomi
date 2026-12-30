@@ -131,9 +131,9 @@
         <article class="pane win-pane web-only" id="win-pane">
           <img class="win-logo" src="logo.png" alt="" width="56" height="56">
           <div class="win-txt">
-            <h2>Orbomi for Windows</h2>
-            <p class="muted">On a PC she sits in a corner of your screen, holds your list and keeps distractions away while you focus.</p>
-            <p class="fine">Free beta for Windows 10 and 11. If SmartScreen appears, choose More info, then Run anyway.</p>
+            <h2 id="win-title">Orbomi for Windows</h2>
+            <p class="muted">On a computer she sits in a corner of your screen, holds your list and keeps distractions away while you focus.</p>
+            <p class="fine" id="win-fine">Free beta for Windows 10 and 11. If SmartScreen appears, choose More info, then Run anyway.</p>
           </div>
           <a class="btn primary" id="win-dl" href="https://github.com/Dastinio28/orbomi/releases/latest/download/Orbomi-Setup.exe" rel="noopener">Download for Windows</a>
         </article>
@@ -660,9 +660,10 @@
         </article>
         <article class="pane share-pane">
           <header class="p-head"><h2>Share Orbomi</h2></header>
-          <p class="muted">Send this link to anyone. On a phone it opens the app. On a PC it also offers Orbomi for Windows.</p>
+          <p class="muted">Send this link to anyone. On a phone it opens the app. On a computer it also offers Orbomi for Windows and Mac.</p>
           <div class="copy-row"><input id="share-url" readonly value="https://orbomi.web.app" aria-label="Link to share"><button type="button" class="btn primary" id="share-copy">Copy link</button></div>
           <div class="row-tog"><div><b>Windows installer</b><small>Direct download for Windows 10 and 11</small></div><button type="button" class="btn" id="dl-copy">Copy link</button></div>
+          <div class="row-tog"><div><b>Orbomi for Mac</b><small>One line to paste, macOS 12 or later</small></div><button type="button" class="btn" id="mac-copy">Copy link</button></div>
           <div class="row-tog"><div><b>Open the page</b><small>orbomi.web.app</small></div><button type="button" class="btn ghost" id="web-open">Open</button></div>
         </article>
       </div>

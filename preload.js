@@ -4,6 +4,7 @@ const on = (channel, cb) => ipcRenderer.on(channel, (_e, data) => cb(data));
 const send = (channel, data) => ipcRenderer.send(channel, data);
 
 contextBridge.exposeInMainWorld("orbomi", {
+  platform: process.platform,
   /* mascot window */
   load: () => ipcRenderer.invoke("store:load"),
   saveTasks: (tasks) => send("store:tasks", tasks),
@@ -63,7 +64,6 @@ contextBridge.exposeInMainWorld("orbomi", {
   syncDisable: () => send("sync:disable"),
   copy: (text) => send("clip:write", text),
   openUrl: (url) => send("open:url", url),
-  platform: "desktop",
   onUpdate: (cb) => on("update", cb),
   installUpdate: () => send("update:install"),
   /* first launch */

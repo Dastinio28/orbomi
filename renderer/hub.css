@@ -37,6 +37,10 @@ h1,h2,h3{font-family:var(--f-display);margin:0;letter-spacing:-.015em}
 .tb-ctl button:hover{background:rgba(var(--ink-rgb),.08)}
 .tb-ctl button.x:hover{background:#D9534F;color:#fff}
 
+/* On a Mac: the system's three buttons, on the left */
+.mac .tb-ctl{display:none}
+.mac .tb-brand{padding-left:80px}
+
 /* ---------- Shell ---------- */
 .app{position:relative;z-index:1;display:grid;grid-template-columns:252px 1fr;height:100vh;padding-top:40px}
 .side{position:relative;display:flex;flex-direction:column;padding:6px 16px 16px 16px;min-height:0}

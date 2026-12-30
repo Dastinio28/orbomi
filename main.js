@@ -1,6 +1,8 @@
 "use strict";
 const DEMO = require("./demo.js").early(process.argv, process.env);          // --demo: a made-up company, its own data (first line: what follows reads the environment)
-const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, clipboard, shell, powerMonitor, safeStorage, Notification, nativeTheme } = require("electron");
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, clipboard, shell, powerMonitor, safeStorage: osSafe, Notification, nativeTheme } = require("electron");
+const Mac = require("./mac.js"), MAC = Mac.on, safeStorage = MAC ? Mac.safeStorage : osSafe;                     // 0.9.7: on a Mac, see mac.js
+if (MAC) app.commandLine.appendSwitch("use-mock-keychain");                                                      // Chromium keeps nothing secret here: without this macOS asks for the Keychain password
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -39,7 +41,7 @@ const DEFAULTS = {
   quiet: true, quietApps: Quiet.DEFAULT_IDS, quietCustom: [],
   music: { url: "" },
   /* 0.8.5: one global shortcut opens a small palette (F focus, T task, B break, A agent, V show/hide); the four old ones are optional */
-  keys: { palette: "Control+Alt+Space", focus: "", task: "", brk: "", sleep: "" },
+  keys: { palette: MAC ? "Control+Alt+O" : "Control+Alt+Space", focus: "", task: "", brk: "", sleep: "" },
   /* 0.8: theme (time of day: light 7:00-21:00, dark after), focus sessions in a row, evening wrap-up, her arc */
   theme: "time", chain: 1, wrapAt: "18:30", arc: ["focus", "tasks", "agents", "app"],
   /* 0.8.5: she steps aside when the cursor works near her; battery saver (off unless turned on); bubble kinds she stopped showing */
@@ -86,7 +88,7 @@ const LOCKED = app.requestSingleInstanceLock();
 if (!LOCKED) app.quit();
 // kept from the Veyra days: same Windows identity, updates install over the old app. A copy run from the source code
 // gets its own id, so Windows never names Orbomi "Electron" after a test run.
-app.setAppUserModelId(app.isPackaged ? "app.veyra.beta" : "app.orbomi.dev");
+if (!MAC) app.setAppUserModelId(app.isPackaged ? "app.veyra.beta" : "app.orbomi.dev");
 
 let win = null, fx = null, hub = null, splash = null, gate = null, tray = null, watcher = null, cursorTimer = null, physTimer = null;
 let store = {};
@@ -287,6 +289,8 @@ ipcMain.on("perf:measured", (e, m) => {
 /* ---------- Mascot window ---------- */
 const PRELOAD = () => path.join(__dirname, "preload.js");
 const ICON = () => path.join(__dirname, "build", "icon.png");
+const noMenu = (w) => { if (!MAC) w.setMenu(null); };
+const dip = (r) => (MAC ? r : screen.screenToDipRect(null, r));            // a Mac already counts in points
 function track(w, name) {
   w.webContents.on("console-message", (...a) => {
     const d = a[0] && typeof a[0] === "object" && "message" in a[0] ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] };
@@ -304,14 +308,15 @@ function createWindow(hidden) {
     x: px(M.x - o.x), y: px(M.y - o.y), width: W, height: H,
     frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false,
     resizable: true, thickFrame: false, maximizable: false, minimizable: false, fullscreenable: false,
-    skipTaskbar: true, alwaysOnTop: true, show: false, type: "toolbar", title: "Orbomi",
+    skipTaskbar: true, alwaysOnTop: true, show: false, type: MAC ? "panel" : "toolbar", title: "Orbomi",
     icon: ICON(),
     webPreferences: { preload: PRELOAD(), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, v8CacheOptions: "bypassHeatCheck" }
   });
   track(win, "mascot");
+  if (MAC) win.setVisibleOnAllWorkspaces(true, { skipTransformProcessType: true });      // on every desktop, not over full-screen apps
   applyOnTop(); applyProtection();
   win.setIgnoreMouseEvents(true, { forward: true });
-  win.setMenu(null);
+  noMenu(win);
   mark("window"); win.webContents.once("did-finish-load", () => mark("loaded"));
   win.loadFile(path.join(__dirname, "renderer", "index.html"), pageQuery());
   mascotWanted = !hidden;
@@ -337,6 +342,7 @@ function applyOnTop() { if (!win) return; if (settings().onTop) win.setAlwaysOnT
 function applyProtection() { const on = !!settings().hideInShares; for (const w of [win, fx, gate]) if (w && !w.isDestroyed()) { try { w.setContentProtection(on); } catch (_) {} } }
 
 /* ---------- The Orbomi app (control center) ---------- */
+function toFront() { if (MAC && !SELFTEST) app.focus({ steal: true }); }          // a Mac brings a window forward only with its app
 function openHub(view, opts = {}) {
   if (view) hubView = view;
   if (hub && !hub.isDestroyed() && opts.welcome && !hub.isVisible()) { quittingHub(); }
@@ -344,20 +350,20 @@ function openHub(view, opts = {}) {
     if (view || !hub.isVisible()) hub.webContents.send("view", view || hubView);
     if (!opts.hidden) hubWanted = true;
     if (!opts.hidden && !hubReady) return;
-    if (!opts.hidden) { if (hub.isMinimized()) hub.restore(); hub.show(); hub.focus(); }
+    if (!opts.hidden) { if (hub.isMinimized()) hub.restore(); hub.show(); hub.focus(); toFront(); }
     return;
   }
   const wa = screen.getPrimaryDisplay().workArea;
   hubReady = false; hubWanted = !opts.hidden; hubWelcome = !!opts.welcome;
   hub = new BrowserWindow({
     width: Math.min(1180, wa.width - 40), height: Math.min(780, wa.height - 40), minWidth: 900, minHeight: 620, center: true,
-    frame: false, show: false, backgroundColor: HUB_BG(), title: "Orbomi", icon: ICON(),
+    ...(MAC ? { titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 13 } } : { frame: false }), show: false, backgroundColor: HUB_BG(), title: "Orbomi", icon: ICON(),
     webPreferences: { preload: PRELOAD(), contextIsolation: true, nodeIntegration: false }
   });
   track(hub, "hub");
-  hub.setMenu(null);
+  noMenu(hub);
   hub.loadFile(path.join(__dirname, "renderer", "hub.html"), pageQuery());
-  hub.once("ready-to-show", () => { hubReady = true; if (hubWanted) { hub.show(); hub.focus(); } applyOverlay(); });
+  hub.once("ready-to-show", () => { hubReady = true; if (hubWanted) { hub.show(); hub.focus(); toFront(); } applyOverlay(); });
   // 0.8.1: closing hides it (instant reopen); it is really closed only when Orbomi quits
   hub.once("ready-to-show", () => { if (!hubWanted) try { hub.webContents.send("vis", false); } catch (_) {} });
   hub.on("close", (e) => { if (quitting || SELFTEST) return; e.preventDefault(); if (hub.isFullScreen()) hub.setFullScreen(false); hub.hide(); });
@@ -397,7 +403,7 @@ function showSplash() {
       webPreferences: { preload: PRELOAD(), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
     });
     track(splash, "splash");
-    splash.setMenu(null);
+    noMenu(splash);
     splash.loadFile(path.join(__dirname, "renderer", "splash.html"), pageQuery());
     splash.once("ready-to-show", () => splash.show());
     let done = false;
@@ -416,14 +422,14 @@ function ensureFx() {
   if (!fx || fx.isDestroyed()) {
     fx = new BrowserWindow({
       ...disp.bounds, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false,
-      resizable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, show: false, type: "toolbar",
+      resizable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, show: false, type: MAC ? "panel" : "toolbar",
       webPreferences: { preload: PRELOAD(), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
     });
     track(fx, "fx");
     fx.setIgnoreMouseEvents(true);
     fx.setAlwaysOnTop(true, "screen-saver");
     applyProtection();
-    fx.setMenu(null);
+    noMenu(fx);
     fx.loadFile(path.join(__dirname, "renderer", "fx.html"), pageQuery());
   } else fx.setBounds(disp.bounds);
   return disp;
@@ -561,7 +567,7 @@ let NATIVE = null;
 let fgTimer = null, lastFg = "", lastFgObj = null, fullCount = 0, stepAway = false, paused = false;
 function startWatcher() {
   try { NATIVE = require("./native.js").native; } catch (_) { NATIVE = null; }
-  if (!NATIVE) { startPsWatcher(); return; }
+  if (!NATIVE) { if (!MAC) startPsWatcher(); return; }
   fgTimer = setInterval(() => {
     if (!win || win.isDestroyed()) return;
     let f = null; try { f = NATIVE.foreground(); } catch (_) {}
@@ -599,7 +605,7 @@ function distTick(f, now = Date.now()) {
 function fillsScreen(f) {
   if (!f.rect || f.caption || f.pid === process.pid || /^orbomi$/i.test(f.proc) || /^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd)$/.test(f.klass)) return false;
   let r = { x: f.rect.x, y: f.rect.y, width: Math.max(1, f.rect.w), height: Math.max(1, f.rect.h) };
-  try { r = screen.screenToDipRect(null, r); } catch (_) {}
+  try { r = dip(r); } catch (_) {}
   const b = screen.getDisplayMatching(r).bounds;
   const covers = r.x <= b.x + 2 && r.y <= b.y + 2 && r.x + r.width >= b.x + b.width - 2 && r.y + r.height >= b.y + b.height - 2;
   if (!covers) return false;
@@ -685,7 +691,7 @@ function broadcastAwake() { updateTray(); if (hub && !hub.isDestroyed()) hub.web
 /* ---------- Menus ---------- */
 function exePath() { return process.env.PORTABLE_EXECUTABLE_FILE || process.execPath; }
 const LOGIN_ARGS = ["--login"];
-function autostart() { try { return app.getLoginItemSettings({ path: exePath(), args: LOGIN_ARGS }).openAtLogin || app.getLoginItemSettings({ path: exePath() }).openAtLogin; } catch { return false; } }
+function autostart() { if (MAC) return Mac.autostart(); try { return app.getLoginItemSettings({ path: exePath(), args: LOGIN_ARGS }).openAtLogin || app.getLoginItemSettings({ path: exePath() }).openAtLogin; } catch { return false; } }
 // The update from Veyra or Vulqen installs Orbomi in its own folder (Programs\orbomi): the old copy, its shortcuts and its
 // "Start with Windows" entry are removed here, so there is never a second, outdated companion on the desktop.
 // One copy only. Windows records where Orbomi is installed (HKCU\Software\<app GUID>\InstallLocation, the GUID comes
@@ -760,6 +766,7 @@ function detectInstalled() {
   const home = os.homedir(), la = process.env.LOCALAPPDATA || path.join(home, "AppData", "Local");
   const has = (p) => { try { return fs.existsSync(p); } catch (_) { return false; } };
   const onPath = (exe) => String(process.env.PATH || "").split(";").some((d) => d && (has(path.join(d, exe + ".cmd")) || has(path.join(d, exe + ".exe")) || has(path.join(d, exe + ".ps1"))));
+  if (MAC) return { claude: has(path.join(home, ".claude")), codex: has(process.env.CODEX_HOME || path.join(home, ".codex")), outlook: false, chrome: !!browserExe("chrome"), edge: !!browserExe("edge"), chatgpt: false, claudeApp: false };
   return {
     claude: has(path.join(home, ".claude")) || onPath("claude"),
     codex: has(path.join(process.env.CODEX_HOME || path.join(home, ".codex"))) || onPath("codex"),
@@ -771,7 +778,7 @@ function detectInstalled() {
 }
 ipcMain.handle("detect:get", () => detectInstalled());
 function migrateAutostart() {
-  if (SELFTEST || process.env.ORBOMI_USERDATA || !app.isPackaged) return;
+  if (MAC || SELFTEST || process.env.ORBOMI_USERDATA || !app.isPackaged) return;
   const RUN = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
   try {
     // Electron only lists entries that point at this exe, so the Run key is read directly.
@@ -797,7 +804,8 @@ function migrateAutostart() {
 }
 function setAutostart(on) {
   if (SELFTEST) return;
-  try { app.setLoginItemSettings({ openAtLogin: !!on, path: exePath(), args: LOGIN_ARGS }); } catch (e) { console.error(e); }
+  if (MAC) { try { Mac.setAutostart(!!on); } catch (e) { updLog("sign-in entry " + e.message); } }
+  else try { app.setLoginItemSettings({ openAtLogin: !!on, path: exePath(), args: LOGIN_ARGS }); } catch (e) { console.error(e); }
   updateTray();
   if (hub && !hub.isDestroyed()) hub.webContents.send("autostart", autostart());
 }
@@ -813,7 +821,7 @@ function menuTemplate() {
     { label: sleeping ? "Wake Orbomi" : "Put Orbomi to sleep", click: () => (sleeping ? wake() : sleep()) },
     { label: "Move her back to the corner", click: resetPosition },
     { type: "separator" },
-    { label: "Start with Windows", type: "checkbox", checked: autostart(), click: (it) => setAutostart(it.checked) },
+    { label: MAC ? "Open at sign-in" : "Start with Windows", type: "checkbox", checked: autostart(), click: (it) => setAutostart(it.checked) },
     { label: "Quit Orbomi", click: () => app.quit() }
   ];
 }
@@ -824,6 +832,7 @@ function updateTray() { if (!tray) return; tray.setContextMenu(Menu.buildFromTem
    Orange with the number of agents waiting for the user, red with the number that failed. Drawn by the mascot window
    (it has a canvas), kept per number. Same words as everywhere: Needs you, Failed, Working, Done. */
 const TRAY_PNG = () => path.join(__dirname, "build", "tray.png");
+const trayImg = (png) => (MAC ? nativeImage.createFromBuffer(png, { scaleFactor: 32 / 18 }) : nativeImage.createFromBuffer(png));      // 18 points in the menu bar, sharp on Retina
 let badgeKey = "", badgeImgs = {};
 function agentCounts() { const l = agentSrv ? agentSrv.list() : []; const n = (s) => l.filter((a) => a.state === s).length; return { wait: n("wait"), err: n("err"), run: n("run") }; }
 function badgeDesc() {
@@ -848,11 +857,12 @@ ipcMain.on("badge:img", (_e, d) => {
 function overlayImg(d) { const im = nativeImage.createEmpty(); d.over.forEach((u, i) => im.addRepresentation({ scaleFactor: i + 1, dataURL: u })); return im; }
 function applyBadge() {
   const d = badgeKey ? badgeImgs[badgeKey] : null;
-  try { if (tray) tray.setImage(d ? nativeImage.createFromDataURL(d.tray) : nativeImage.createFromPath(TRAY_PNG())); } catch (e) { updLog("badge " + e.message); }
+  try { if (tray) tray.setImage(MAC ? trayImg(d ? Buffer.from(d.tray.split(",")[1], "base64") : fs.readFileSync(TRAY_PNG())) : d ? nativeImage.createFromDataURL(d.tray) : nativeImage.createFromPath(TRAY_PNG())); } catch (e) { updLog("badge " + e.message); }
   applyOverlay();
 }
 function applyOverlay() {
   const d = badgeKey ? badgeImgs[badgeKey] : null;
+  if (MAC) { const n = d ? agentCounts() : {}; if (app.dock) app.dock.setBadge(String(n.wait || n.err || "")); return; }
   try { if (hub && !hub.isDestroyed()) hub.setOverlayIcon(d ? overlayImg(d) : null, d ? badgeDesc() : ""); } catch (_) {}
 }
 
@@ -993,7 +1003,8 @@ const BROWSER_PROC = /^(chrome|msedge|firefox|brave|opera|vivaldi|arc|iexplore)$
 
 /* ---------- AI agents (local server, see agents.js) ---------- */
 let agentSrv = null;
-function extDir() { return app.isPackaged ? path.join(process.resourcesPath, "extension") : path.join(__dirname, "extension"); }
+const macExt = MAC ? { d: null } : null;
+function extDir() { if (MAC && app.isPackaged) return macExt.d || (macExt.d = Mac.extDir(path.join(process.resourcesPath, "extension"), app.getPath("userData"))); return app.isPackaged ? path.join(process.resourcesPath, "extension") : path.join(__dirname, "extension"); }
 function agentsStatus() {
   if (!agentSrv) return { list: [], claude: { state: "off" }, codex: { state: "off" }, cli: { state: "off" }, ext: null, chat: 0, port: 0, extDir: extDir(), unread: 0 };
   const i = agentSrv.info();
@@ -1002,11 +1013,12 @@ function agentsStatus() {
 function watchSrc() { return app.isPackaged ? path.join(process.resourcesPath, "hook", "orbomi-watch.exe") : path.join(__dirname, "hook", "orbomi-watch.exe"); }
 let deskSrv = null;
 function deskStatus() {
+  if (MAC) return { state: "none", windows: [] };                              // their windows can't be read without a permission: the extension follows their sites
   if (settings().deskChats === false) return { state: "off", windows: [] };
   return { state: !deskSrv || deskSrv.running() ? "on" : "error", windows: deskSrv ? deskSrv.windows() : [] };
 }
 function startDesk() {
-  if (deskSrv || !agentSrv || SELFTEST && !process.env.ORBOMI_DESKTEST) return;
+  if (MAC || deskSrv || !agentSrv || SELFTEST && !process.env.ORBOMI_DESKTEST) return;
   if (!fs.existsSync(watchSrc())) { updLog("desktop chats: orbomi-watch.exe missing"); return; }
   deskSrv = createDesktop({ exe: watchSrc(), every: watchPace(), log: (m) => updLog("desktop chats: " + m), onChat: (it) => { try { agentSrv.chat(it); } catch (e) { updLog("desktop chat " + e.message); } } });
   if (settings().deskChats !== false) deskSrv.start();
@@ -1069,11 +1081,11 @@ function dropNotes(ids) {
     for (const n of notes.get(k) || []) { try { n.close(); } catch (_) {} }
     notes.delete(k);
     const exe = agentSrv.hookExe();
-    if (fs.existsSync(exe) && !SELFTEST) { try { spawn(exe, ["dismiss", k], { windowsHide: true, detached: true, stdio: "ignore" }).unref(); } catch (_) {} }
+    if (!MAC && fs.existsSync(exe) && !SELFTEST) { try { spawn(exe, ["dismiss", k], { windowsHide: true, detached: true, stdio: "ignore" }).unref(); } catch (_) {} }
   }
 }
 // "Open": back to the conversation where it lives
-const hasProto = (p) => new Promise((res) => require("child_process").execFile("reg", ["query", "HKCR\\" + p, "/ve"], { windowsHide: true }, (err) => res(!err)));
+const hasProto = (p) => MAC ? Mac.hasProto(p) : new Promise((res) => require("child_process").execFile("reg", ["query", "HKCR\\" + p, "/ve"], { windowsHide: true }, (err) => res(!err)));
 const claudeFiles = new Map();                          // Claude Code session id -> the desktop app's file about it
 // the Claude desktop app's own record of a Claude Code session: its id (for claude://code/continue) and the title it shows
 async function claudeDesktopSession(uuid) {
@@ -1082,7 +1094,7 @@ async function claudeDesktopSession(uuid) {
   const roots = [];
   const lad = process.env.LOCALAPPDATA || "", ad = process.env.APPDATA || "";
   try { for (const d of fs.readdirSync(path.join(lad, "Claude-Data"))) roots.push(path.join(lad, "Claude-Data", d, "claude-code-sessions")); } catch (_) {}
-  roots.push(path.join(ad, "Claude", "claude-code-sessions"));
+  roots.push(path.join(MAC ? app.getPath("appData") : ad, "Claude", "claude-code-sessions"));
   const files = [];
   const walk = (d, depth) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return; } for (const e of es) { const f = path.join(d, e.name); if (e.isDirectory() && depth < 3) walk(f, depth + 1); else if (/^local_[\w-]+\.json$/.test(e.name)) files.push(f); } };
   for (const r of roots) walk(r, 0);
@@ -1099,6 +1111,7 @@ async function claudeDesktopSession(uuid) {
 }
 function openTerminal(cwd, command) {
   try { if (!cwd || !fs.statSync(cwd).isDirectory()) return false; } catch (_) { return false; }
+  if (MAC) return Mac.openTerminal(cwd, command);
   spawn("cmd.exe", ["/c", "start", "", "/D", cwd, "cmd.exe", "/k", command], { windowsHide: true, detached: true, stdio: "ignore" }).unref();
   return true;
 }
@@ -1217,7 +1230,7 @@ function startAgents() {
   startWork();
   agentSrv = createAgents({
     dir: app.getPath("userData"),
-    hookSrc: fs.existsSync(hookSrc()) ? hookSrc() : null,
+    hookSrc: MAC ? "mac" : fs.existsSync(hookSrc()) ? hookSrc() : null,
     logoSrc: LOGOS(),
     onWork: (c, ev) => workSrv.touch(c, ev), onWorkRename: (a, b) => workSrv.rename(a, b), workOf: (id) => workSrv.of(id),
     onExpire: (ids) => { dropNotes(ids); workSrv.forget(ids); },                                               // an hour unused: its notifications go too
@@ -1294,6 +1307,7 @@ ipcMain.on("conv:show", (_e, id) => openConv(id));
 ipcMain.on("ext:folder", () => { shell.openPath(extDir()); });
 /* Installing the extension by hand: browsers never let an app open their extensions page, so each step copies what to paste */
 function browserExe(id) {
+  if (MAC) return Mac.browser(id);
   const pf = process.env.ProgramFiles || "C:\\Program Files", pf86 = process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", lad = process.env.LOCALAPPDATA || "";
   const c = id === "edge" ? [path.join(pf86, "Microsoft", "Edge", "Application", "msedge.exe"), path.join(pf, "Microsoft", "Edge", "Application", "msedge.exe")]
     : [path.join(pf, "Google", "Chrome", "Application", "chrome.exe"), path.join(pf86, "Google", "Chrome", "Application", "chrome.exe"), path.join(lad, "Google", "Chrome", "Application", "chrome.exe")];
@@ -1305,7 +1319,8 @@ ipcMain.handle("ext:setup", (_e, step, b) => {
   if (step === "page") {
     if (!SELFTEST) clipboard.writeText(id + "://extensions");            // tests never touch the user's clipboard
     const exe = browserExe(id);
-    if (exe && !SELFTEST) { try { spawn(exe, ["--new-window"], { detached: true, stdio: "ignore" }).unref(); } catch (_) {} }
+    if (exe && MAC && !SELFTEST) Mac.openBrowser(exe);
+    else if (exe && !SELFTEST) { try { spawn(exe, ["--new-window"], { detached: true, stdio: "ignore" }).unref(); } catch (_) {} }
     return { ok: true, copied: id + "://extensions", opened: !!exe };
   }
   if (step === "folder") { if (!SELFTEST) clipboard.writeText(extDir()); return { ok: true, copied: extDir() }; }
@@ -1338,14 +1353,14 @@ function showGate(key) {
   if (gate && !gate.isDestroyed()) return;
   const fg = lastFgObj;
   let disp = screen.getDisplayNearestPoint(center());
-  try { if (fg && fg.rect) disp = screen.getDisplayMatching(screen.screenToDipRect(null, { x: fg.rect.x, y: fg.rect.y, width: Math.max(1, fg.rect.w), height: Math.max(1, fg.rect.h) })); } catch (_) {}
+  try { if (fg && fg.rect) disp = screen.getDisplayMatching(dip({ x: fg.rect.x, y: fg.rect.y, width: Math.max(1, fg.rect.w), height: Math.max(1, fg.rect.h) })); } catch (_) {}
   gateCtx = { key, hwnd: fg && fg.hwnd, proc: fg && fg.proc };
   gate = new BrowserWindow({
     ...disp.bounds, frame: false, transparent: true, backgroundColor: "#00000000", hasShadow: false, resizable: false, movable: false,
     minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, show: false, title: "Orbomi", icon: ICON(),
     webPreferences: { preload: PRELOAD(), contextIsolation: true, nodeIntegration: false }
   });
-  track(gate, "gate"); gate.setMenu(null); gate.setAlwaysOnTop(true, "screen-saver"); applyProtection();
+  track(gate, "gate"); noMenu(gate); gate.setAlwaysOnTop(true, "screen-saver"); applyProtection();
   gate.loadFile(path.join(__dirname, "renderer", "gate.html"));
   gate.once("ready-to-show", () => {
     if (!gate || gate.isDestroyed()) return;
@@ -1855,7 +1870,7 @@ function sendUpdate() { if (hub && !hub.isDestroyed()) hub.webContents.send("upd
 function updLog(msg) { try { fs.appendFileSync(path.join(app.getPath("userData"), "update.log"), new Date().toISOString() + " " + msg + "\n"); } catch (_) {} }
 function startUpdater() {
   if (!app.isPackaged || IT_MANAGED || process.env.PORTABLE_EXECUTABLE_FILE || (SELFTEST && !process.env.ORBOMI_UPDATETEST)) return;
-  try { updater = require("electron-updater").autoUpdater; } catch (e) { updLog("no updater " + e.message); return; }
+  try { updater = MAC ? Mac.createUpdater({ version: VERSION, dir: app.getPath("userData"), log: updLog, feed: process.env.ORBOMI_USERDATA && process.env.ORBOMI_UPDATEFEED }) : require("electron-updater").autoUpdater; } catch (e) { updLog("no updater " + e.message); return; }
   updater.autoDownload = true; updater.autoInstallOnAppQuit = true;
   updater.on("checking-for-update", () => updLog("checking (current " + VERSION + ")"));
   updater.on("update-not-available", () => updLog("up to date"));
@@ -1923,11 +1938,20 @@ function dropStrayShortcut() {
     if (d.appUserModelId === "app.veyra.beta" && /electron\.exe$/i.test(d.target || "")) fs.unlinkSync(l);
   } catch (_) {}
 }
+/* a Mac hands links over and brings the app back with events, not with a second start */
+const macLinks = []; let macUp = false;
+app.on("open-url", (e, u) => { e.preventDefault(); if (macUp) handleArgv([u]); else macLinks.push(u); });
+app.on("activate", () => { if (macUp && store.onboarded) openHub(); });
+function startMac() {
+  Menu.setApplicationMenu(Menu.buildFromTemplate(Mac.menu(() => openHub(), () => { if (hub && !hub.isDestroyed() && hub.isFocused()) hub.close(); })));
+  Mac.notePath(app.getPath("userData"));
+  if (app.isPackaged && !SELFTEST && !process.env.ORBOMI_USERDATA) Mac.refreshAutostart();
+}
 app.whenReady().then(async () => {
   dropStrayShortcut();
   mark("ready");
   if (!LOCKED) return;
-  store = loadStore();
+  store = loadStore(); if (MAC) startMac();
   if (justMigrated) saveStore();
   migrate085(); migrate088();
   setTimeout(removeOldInstall, LOGIN ? 30000 : 6000);                            // cheap check, off the start-up path
@@ -1938,7 +1962,7 @@ app.whenReady().then(async () => {
   for (const ev of ["unlock-screen", "resume"]) powerMonitor.on(ev, () => { locked = false; updatePause(); });
   MS = settings().size;
   try {
-    tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "build", "tray.png")));
+    tray = new Tray(MAC ? trayImg(fs.readFileSync(TRAY_PNG())) : nativeImage.createFromPath(path.join(__dirname, "build", "tray.png")));
     tray.setToolTip("Orbomi");
     tray.on("click", () => openHub());
     updateTray();
@@ -1967,10 +1991,12 @@ app.whenReady().then(async () => {
   if (!SELFTEST) { setTimeout(() => { slotCheck(); wrapCheck(); }, LOGIN ? 80000 : 30000); setInterval(() => { slotCheck(); wrapCheck(); }, 30000); }
   setInterval(themeTick, 60000);
   handleArgv(process.argv);
+  macUp = true; macLinks.splice(0).forEach((u) => handleArgv([u]));
 });
 app.on("second-instance", (_e, argv) => { if (!handleArgv(argv)) openHub(); });   // clicking Orbomi's icon again opens the app
 app.on("will-quit", () => {
   if ((store.quietMuted || []).length) { Quiet.restoreSync(store.quietMuted); store.quietMuted = []; try { fs.writeFileSync(storeFile(), JSON.stringify(store, null, 2)); } catch (_) {} }
+  if (MAC && updater && updateState.status === "ready") updater.installOnQuit();
   if (agentSrv) agentSrv.stop();
   if (workSrv) workSrv.flush();
   if (deskSrv) deskSrv.stop();

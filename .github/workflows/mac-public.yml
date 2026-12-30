@@ -1,0 +1,20 @@
+# Installs Orbomi on a Mac exactly as a person does, from the public line. Run it by hand after a release.
+name: mac-public
+on:
+  workflow_dispatch:
+    inputs:
+      line: { description: "address of the script", default: "https://getorbomi.web.app/install.sh" }
+      app: { description: "name of the app", default: "Orbomi" }
+permissions: { contents: read }
+jobs:
+  install:
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    env: { LINE: "${{ inputs.line }}", APP: "${{ inputs.app }}" }
+    steps:
+      - run: curl -fsSL "$LINE" | sh
+      - run: |
+          sleep 15; pgrep -x "$APP"
+          plutil -extract CFBundleShortVersionString raw "/Applications/$APP.app/Contents/Info.plist"
+          if xattr -r "/Applications/$APP.app" | grep -q com.apple.quarantine; then echo "quarantined"; exit 1; fi
+          codesign --verify --deep --strict "/Applications/$APP.app" && echo "installed, open, no warning"
