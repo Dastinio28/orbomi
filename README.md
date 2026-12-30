@@ -1,6 +1,6 @@
 # Orbomi
 
-A focus companion for the Windows desktop. Orbomi is an animated 3D mascot that runs focus sessions, silences distractions, and gathers in one place the things that usually pull you out of deep work: your tasks, your inboxes, your calendar, and the status of your AI coding agents and chat assistants.
+A focus companion for your desktop, on Windows and Mac. Orbomi is an animated 3D mascot that runs focus sessions, silences distractions, and gathers in one place the things that usually pull you out of deep work: your tasks, your inboxes, your calendar, and the status of your AI coding agents and chat assistants.
 
 <p align="center"><img src="docs/screenshots/mascot-states.png" alt="Orbomi mascot: idle, focusing, task done, timer" width="760"></p>
 
@@ -15,9 +15,13 @@ _Screenshots captured by the app's own self-test (`npm run selftest`) with demo 
 ## Get Orbomi
 
 - **Windows 10 and 11**: [download Orbomi-Setup.exe](https://github.com/Dastinio28/orbomi/releases/latest/download/Orbomi-Setup.exe)
+- **macOS 12 or later** (Apple chip or Intel): paste this in Terminal, then Enter. No password, no warning, and Orbomi keeps itself up to date.
+  ```sh
+  curl -fsSL https://getorbomi.web.app/install.sh | sh
+  ```
 - **Phone or any browser**: [orbomi.web.app](https://orbomi.web.app)
 
-Windows may show a SmartScreen warning because the build is not code-signed yet. Choose **More info**, then **Run anyway**.
+Windows may show a SmartScreen warning because the build is not code-signed yet. Choose **More info**, then **Run anyway**. A Mac asks the same kind of question for the `.dmg` downloaded with a browser (System Settings, Privacy & Security, **Open Anyway**), not for the line above.
 
 ## The problem
 

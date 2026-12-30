@@ -64,7 +64,6 @@ contextBridge.exposeInMainWorld("orbomi", {
   syncDisable: () => send("sync:disable"),
   copy: (text) => send("clip:write", text),
   openUrl: (url) => send("open:url", url),
-  platform: "desktop",
   onUpdate: (cb) => on("update", cb),
   installUpdate: () => send("update:install"),
   /* first launch */

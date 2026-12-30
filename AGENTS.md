@@ -26,6 +26,7 @@ A Windows desktop focus companion built with Electron: an animated 3D mascot (th
 | `integrations.js` | Todoist, GitHub, Linear, Notion, Jira (tokens encrypted with `safeStorage`) |
 | `mail.js` | Gmail OAuth, IMAP, iCal calendars |
 | `native.js`, `desktop.js` | Windows-native helpers (UI Automation, ChatGPT/Claude desktop apps, Outlook) |
+| `mac.js`, `tools/mac/` | Everything that differs on a Mac: front window, Keychain, sign-in item, commands, updates. Asks for no macOS permission. Build, installer and end-to-end test, run by `.github/workflows/mac.yml` |
 | `quiet.js` | Silences Windows notifications during a focus, restores them after |
 | `media.js` | Playlist play/pause through Windows SMTC (PowerShell) |
 | `renderer/work-core.js` | The rules of workflows and commitments (days, weeks, boxes), pure functions shared by `work.js`, the app and the demo: count here, nowhere else |
@@ -73,7 +74,7 @@ node tools/company-ui-test.js # two people, two PCs, same emulators
 node tools/demo-ui-test.js # the demo company, as its head and as an employee
 ```
 
-Windows only. To test without touching your real data, set `ORBOMI_USERDATA` to a temporary folder.
+These run on Windows; `.github/workflows/mac.yml` runs most of them on a Mac too, and `tools/mac/smoke.js` plays an install, a first launch and an update on four versions of macOS. To test without touching your real data, set `ORBOMI_USERDATA` to a temporary folder.
 `oauth.json` (Google OAuth client) is **not** in the repo: copy `oauth.example.json` and fill your own, or skip mail features.
 
 ## How we work together (mandatory)

@@ -13,6 +13,7 @@ const hhmm = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minu
 const WEB = api.platform === "web";                 // the same app runs in a browser / on a phone (no desktop mascot there)
 document.documentElement.classList.toggle("web", WEB);
 const SV = window.OrbomiSync || {};
+const MAC_URL = "https://getorbomi.web.app/#mac";   // the page with the line to paste in Terminal: a Mac asks nothing that way
 const WEB_URL = SV.WEB || "https://orbomi.web.app", DL_URL = SV.DOWNLOAD || "https://github.com/Dastinio28/orbomi/releases/latest/download/Orbomi-Setup.exe";
 let SYNC = { enabled: false };
 /* On a Mac (0.9.7): the same sentences, with the Mac's words. Only Orbomi's own texts go through here, never the user's. */
@@ -732,6 +733,7 @@ if (!WEB) {
   $("#sync-copy").addEventListener("click", () => SYNC.link && copy(SYNC.link, "Phone link copied. Open it on your phone."));
   $("#share-copy").addEventListener("click", () => copy(WEB_URL));
   $("#dl-copy").addEventListener("click", () => copy(DL_URL, "Download link copied"));
+  $("#mac-copy").addEventListener("click", () => copy(MAC_URL, "Link for Mac copied"));
   $("#web-open").addEventListener("click", () => api.openUrl(WEB_URL));
   $("#share-url").addEventListener("focus", (e) => e.target.select());
   setInterval(() => { if (view === "phone") renderSync(); }, 20000);
@@ -1435,6 +1437,10 @@ setInterval(() => applyTheme(true), 30000);
 const THEME_NOTE = { time: "Light from 7:00, dark from 21:00.", system: WEB ? "Same as your device." : "Same as Windows: Settings, Personalization, Colors.", light: "Always light.", dark: "Always dark." };
 const THEME_SAY = { time: "Light by day, dark from 21:00.", system: WEB ? "I'll follow your device." : "I'll follow Windows.", light: "Light it is.", dark: "Night mode." };
 if (WEB) $("#theme-sys").textContent = "Follow device";
+if (WEB && /^Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2) {          // an iPad says "MacIntel" too, but it has a touch screen
+  $("#win-title").textContent = "Orbomi for Mac"; $("#win-fine").textContent = "Free beta for macOS 12 or later. One line to paste, no password.";
+  $("#win-dl").textContent = "Get Orbomi for Mac"; $("#win-dl").href = MAC_URL;
+}
 function setTheme(t) { SET.theme = t; api.setSettings({ theme: t }); applyTheme(true); say(THEME_SAY[t]); hero.v.poke(); syncControls(); }
 $$("#seg-theme [data-v]").forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.v)));
 

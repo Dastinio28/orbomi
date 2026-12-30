@@ -42,14 +42,18 @@ jobs:
         if: always()
         with: { name: "smoke-${{ matrix.os }}", path: smoke, retention-days: 7 }
   ui:
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: ["work-test week-test core-test recap-test work-ui-test verdict-ui-test lastfix-ui-test", "recap-ui-test week-ui-test demo-ui-test"]
     runs-on: macos-15
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
-      - run: npm ci && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save playwright
+      - run: npm ci && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save playwright && node node_modules/electron/install.js
       - name: the same tests as on Windows
         run: |
           export ELECTRON="$PWD/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"; bad=0
-          for t in work-test week-test core-test recap-test work-ui-test verdict-ui-test lastfix-ui-test recap-ui-test week-ui-test demo-ui-test; do echo "== $t"; node tools/$t.js > "$t.log" 2>&1 || { bad=1; echo "FAILED $t"; grep -E "FAIL|Error" "$t.log" | head -12; }; tail -1 "$t.log"; done; exit $bad
+          for t in ${{ matrix.tests }}; do echo "== $t"; node tools/$t.js > "$t.log" 2>&1 || { bad=1; echo "FAILED $t"; grep -E "FAIL|Error" "$t.log" | head -12; }; tail -1 "$t.log"; done; exit $bad

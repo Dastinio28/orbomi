@@ -34,13 +34,18 @@ const later = (c, a, env) => new Promise((res) => { let out = ""; const p = spaw
   fs.writeFileSync(data + "/orbomi.json", JSON.stringify({ onboarded: true, tourDone: true, mode: "individual", settings: { hideInShares: false, theme: "light" } }));
   const env = { ...process.env, ORBOMI_USERDATA: data, ORBOMI_CLI_DIR: d("cli dir"), ORBOMI_CLAUDE_DIR: d("claude"), ORBOMI_CODEX_DIR: d("codex"), ORBOMI_AGENTS_DIR: d("agents"), ORBOMI_AGENT_PORT: "47898", ORBOMI_RIG: "1" };
   const pw = require("playwright"), launch = (more = {}) => pw._electron.launch({ executablePath: EXE, args: [], env: { ...env, ...more } });
+  /* the very first launch, seen on screen (by default she stays out of screenshots: not here) */
+  { const fresh = d("first launch"); fs.writeFileSync(fresh + "/orbomi.json", JSON.stringify({ settings: { hideInShares: false, theme: "light" } }));
+    const f = await launch({ ORBOMI_USERDATA: fresh, ORBOMI_AGENT_PORT: "47897" }); await sleep(3000); shot("1b-splash"); const w = await until(() => f.windows().find((x) => /index\.html/.test(x.url())) || null, 20000); await until(() => (J(fresh + "/orbomi.json") || {}).onboarded, 20000); await sleep(3500); shot("1c-tour");
+    ok("the first launch goes from the loading screen to her tour", !!w && !!(J(fresh + "/orbomi.json") || {}).onboarded); await f.close().catch(() => {}); await sleep(1000); }
   let app = await launch(); const errors = [], page = (re) => until(() => app.windows().find((w) => re.test(w.url())) || null, 40000, 250);
   let mascot = await page(/index\.html/); mascot.on("pageerror", (e) => errors.push(e.message)); await sleep(3000);
   await mascot.evaluate(() => window.orbomi.openHub("home")); let hub = await page(/hub\.html/); hub.on("pageerror", (e) => errors.push(e.message)); await sleep(2500); shot("2-app"); await hub.screenshot({ path: OUT + "/3-hub.png" });
   const main = (f, a) => app.evaluate(f, a), REQ = APP + "/Contents/Resources/app.asar/";
   const native = await main(({ app: a }, r) => { const n = process.mainModule.require(r + "native.js"); return { err: n.error || "", fg: n.native && n.native.foreground(), btn: n.native && n.native.buttons(), pid: process.pid }; }, REQ);
+  ok("the app speaks Mac: its window buttons, its keys", await hub.evaluate(() => document.documentElement.classList.contains("mac") && !/Ctrl|this PC|your PC/.test(document.body.innerText)), await hub.evaluate(() => window.orbomi.platform));
   ok("the app in front is read, without a permission", !native.err && native.fg && native.fg.proc && native.fg.rect.w > 60, JSON.stringify(native));
-  ok("no mouse button is held", native.btn === false);
+  ok("no mouse button is held", native.btn === false); if (!native.fg) throw new Error("no native module");
   run("open", ["-a", "TextEdit", "/etc/hosts"]); await sleep(4000); const fg2 = await main((_e, r) => process.mainModule.require(r + "native.js").native.foreground(), REQ); ok("another app in front is seen", fg2 && /TextEdit/.test(fg2.proc), JSON.stringify(fg2));
   const hid = await main((_e, a) => process.mainModule.require(a.r + "native.js").native.minimize(a.pid), { r: REQ, pid: fg2 && fg2.pid }); await sleep(1500); const fg3 = await main((_e, r) => process.mainModule.require(r + "native.js").native.foreground(), REQ); ok("Back to work hides it", hid && !(fg3 && /TextEdit/.test(fg3.proc)), JSON.stringify(fg3)); run("pkill", ["-x", "TextEdit"]);
   ok("a saved token comes back", await main((_e, r) => { const s = process.mainModule.require(r + "mac.js").safeStorage, b = s.encryptString("tok-é"); return !b.toString("latin1").includes("tok") && s.decryptString(b) === "tok-é"; }, REQ));
