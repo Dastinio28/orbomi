@@ -74,7 +74,7 @@ node tools/company-ui-test.js # two people, two PCs, same emulators
 node tools/demo-ui-test.js # the demo company, as its head and as an employee
 ```
 
-These run on Windows; `.github/workflows/mac.yml` runs most of them on a Mac too, and `tools/mac/smoke.js` plays an install, a first launch and an update on four versions of macOS. To test without touching your real data, set `ORBOMI_USERDATA` to a temporary folder.
+These run on Windows; `.github/workflows/mac.yml` runs most of them on a Mac too, and `tools/mac/smoke.js` plays an install, a first launch and an update on macOS 15 and 26, on both chips. To test without touching your real data, set `ORBOMI_USERDATA` to a temporary folder.
 `oauth.json` (Google OAuth client) is **not** in the repo: copy `oauth.example.json` and fill your own, or skip mail features.
 
 ## How we work together (mandatory)
