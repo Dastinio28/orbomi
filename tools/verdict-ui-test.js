@@ -50,5 +50,18 @@ const ATLAS = "C:\\clients\\client-atlas", ids = ["11111111-1111-4111-8111-11111
   await A.stop(); A = await rig.start({ out: OUT, again: A.base, port: 47896 }); await A.go("workflows");
   check("there after a restart", (await A.hub.textContent(".wf-count")) === "1 checked · 1 fixed · 1 tossed"); await A.go("agents"); await A.hub.click('[data-cvv="board"]'); await sleep(300);
   check("on the cards too", (await A.hub.locator(".bcol.st-done .vd-b.on").count()) === 3); await A.hub.evaluate(() => window.__hubTest.theme("dark")); await sleep(400); await A.shot("7-night");
+
+  /* ---- answered in the app: she stops asking, everywhere (0.9.8) ---- */
+  const Q = () => A.mascot.evaluate(() => { const q = window.__orbomiTest.queue(); return { asks: [q.cur].concat(q.list).filter((k) => k === "verdict").length, keys: !!document.querySelector("#bubble.keys:not(.out)") }; });
+  const n = async () => { const x = (await W()).list[0].n; return [x.ok, x.fix, x.toss].join(); };
+  const again = async (i, title) => { await A.run(ids[i], ATLAS, title); return until(async () => (await W()).todo === 1); };
+  const open = (i) => A.hub.evaluate((id) => window.orbomi.convOpen("claude:" + id), ids[i]), sign = (v) => A.hub.evaluate(async (v) => { return window.orbomi.workVerdict((await window.orbomi.workGet()).todo[0].id, v); }, v);
+  await again(0, "Weekly client report, 4 January"); await open(0); let s = await sign("ok"); await sleep(2500);
+  check("signed right after Open: she doesn't ask", s && s.ok && (await Q()).asks === 0, JSON.stringify([s, await Q()]));
+  await again(1, "Weekly client report, 11 January"); await open(1); await bubble(/what did you do with it/);
+  await A.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => /index\.html/.test(x.webContents.getURL())).webContents.send("command", { type: "keys" }));
+  const kk = await until(async () => { const q = await Q(); return q.keys ? q : null; }); check("the quick keys are up, her question waits behind", kk && kk.asks === 1, JSON.stringify(kk));
+  s = await sign("fix"); const had = await n(); await sleep(400); check("signed in the app: keys and question both leave", s && s.ok && JSON.stringify(await Q()) === '{"asks":0,"keys":false}', JSON.stringify(await Q()));
+  await A.mascot.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "3", bubbles: true }))); await sleep(500); check("a key pressed after changes nothing", (await n()) === had, had + " > " + (await n()));
   await A.stop(); console.log("pictures: " + OUT); process.exit(T.end());
 })().catch((e) => { console.error("ERROR", e); process.exit(1); });

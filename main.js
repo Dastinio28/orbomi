@@ -1124,7 +1124,8 @@ async function openConversation(id) {
   return ok;
 }
 // a run of a workflow was opened: her bubble keeps the three answers at hand (checked, fixed, tossed)
-function askVerdict(r) { if (r && settings().agentBubbles) setTimeout(() => cmd({ type: "verdict", r }), 1200); }
+// (0.9.8: asked again when the bubble is due, since the result may have been signed in the app meanwhile)
+function askVerdict(r) { if (r && settings().agentBubbles) setTimeout(() => { const still = workSrv && workSrv.openedResult(r.id); if (still) cmd({ type: "verdict", r: still }); }, 1200); }
 async function openPlace(c) {
   if (DEMO) return true;                                                              // made-up conversations: there is nothing to open
   if (CHAT_KINDS.has(c.src)) {
@@ -1186,7 +1187,7 @@ ipcMain.handle("work:finish", workDo((id, on) => workSrv.finish(str(id), !!on)))
 ipcMain.handle("work:context", workDo((t) => workSrv.context(str(t))));
 ipcMain.handle("work:drop", workDo((id) => workSrv.drop(str(id))));
 ipcMain.handle("work:open", (_e, id) => openResult(str(id)).catch(() => false));
-ipcMain.handle("work:verdict", workDo((id, v) => { const r = workSrv.verdict(str(id), str(v)); if (r.ok && r.conv) convViewed(r.conv); return r; }));
+ipcMain.handle("work:verdict", workDo((id, v) => { const r = workSrv.verdict(str(id), str(v)); if (r.ok) cmd({ type: "signed", id }); if (r.ok && r.conv) convViewed(r.conv); return r; }));
 
 /* A company: named accounts, three roles, what each person shares (company.js). Shown once company.js says it is live, in the demo and in the tests */
 let companySrv = null, companyWorks = {}, companyTimer = null;
