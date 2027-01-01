@@ -13,7 +13,7 @@ Both humans speak French. Answer them in French; write code, comments, commit me
 
 ## What Orbomi is
 
-A Windows desktop focus companion built with Electron: an animated 3D mascot (three.js r128) that runs focus sessions, silences distractions, and shows tasks, mail, calendar and the status of AI coding agents (Claude Code hooks, Codex notify, ChatGPT via a browser extension). A web/phone version lives in `web/public` and syncs through Firestore. Full product description: `README.md`.
+A desktop focus companion for Windows and Mac built with Electron: an animated 3D mascot (three.js r128) that runs focus sessions, silences distractions, and shows tasks, mail, calendar and the status of AI coding agents (Claude Code hooks, Codex's own records, chat assistants through their desktop apps on Windows and a browser extension). A web/phone version lives in `web/public` and syncs through Firestore. Full product description: `README.md`.
 
 ## Map of the code
 
