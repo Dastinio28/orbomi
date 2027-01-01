@@ -15,6 +15,7 @@ Update this file in your first and last commit of each task (see `AGENTS.md`). O
 
 | Date | Who | Topic | PR |
 |---|---|---|---|
+| 2027-01-01 | Dastan | 0.9.9: at night, what an agent wants to run, a long wait and "Connected" were too dark to read on the Agents and Settings pages. `tools/contrast-test.js` measures them by day and by night | dastan/dark-contrast |
 | 2027-01-01 | Dastan | README brought to 0.9.8: Windows and Mac, workflows, the five states, the recap, what is switched off, how to run the tests. New screenshots taken from the running app. `bar-open.png` removed, the bar is in `focus-running.png` | dastan/readme-0.9.8 |
 | 2026-12-30 | Dastan | 0.9.8: once a result is signed, wherever it was, she stops asking about it: bubble, queue and quick keys (`signed` in renderer/app.js). Before, a key pressed after could change the answer. Played in `tools/verdict-ui-test.js` | dastan/verdict-once |
 | 2026-12-30 | Dastan | 0.9.7: Orbomi for Mac (macOS 12 or later, Apple chip and Intel). `mac.js` does what the Windows helpers do, without asking for any permission; one line in Terminal installs it with no warning (`tools/mac/install.sh`), and it updates itself. Built and tested on GitHub's Macs (`.github/workflows/mac.yml`), fetched by `tools/mac/fetch.js`, then published with the Windows files by `tools/publish-release.js` | dastan/mac |

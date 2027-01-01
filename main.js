@@ -1285,7 +1285,7 @@ ipcMain.handle("agents:status", () => agentsStatus());
 ipcMain.handle("perm:decide", (_e, id, answer) => !!(agentSrv && typeof id === "string" && id.length < 40 && (answer === "allow" || answer === "deny") && agentSrv.permDecide(id, answer)));
 // the window where agents ask for themselves: a terminal, an editor, the Claude or Codex app
 const AGENT_WIN = /^(claude|codex|chatgpt|chatgpt classic|grok|deepseek|windowsterminal|wt|openconsole|conhost|cmd|powershell|pwsh|mintty|bash|wezterm-gui|alacritty|hyper|tabby|warp|code|code - insiders|cursor|windsurf|zed|idea64|pycharm64|webstorm64|rider64|goland64|clion64|devenv)$/i;
-function atAgentWindow() { if (SELFTEST && !process.env.ORBOMI_PERMFG) return false; const f = lastFgObj; return !!(f && AGENT_WIN.test(String(f.proc || "").replace(/\.exe$/i, ""))); }
+function atAgentWindow() { if ((SELFTEST || process.env.ORBOMI_RIG) && !process.env.ORBOMI_PERMFG) return false; const f = lastFgObj; return !!(f && AGENT_WIN.test(String(f.proc || "").replace(/\.exe$/i, ""))); }
 ipcMain.handle("agents:connect", async (_e, w) => {
   if (!agentSrv) return agentsStatus();
   if (w === "claude") agentSrv.connectClaude(); else if (w === "codex") agentSrv.connectCodex(); else if (w === "cli") await agentSrv.installCli();
