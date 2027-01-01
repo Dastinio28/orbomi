@@ -114,13 +114,14 @@ node tools/work-test.js                   # rules of the workflows, and what is 
 node tools/week-test.js                   # rules of the weekly commitments
 node tools/recap-test.js                  # agent states and rules of the focus recap
 node tools/work-ui-test.js                # workflows in the real app, with real clicks (Playwright)
+node tools/contrast-test.js               # words of the Agents page readable by day and by night
 node tools/recap-ui-test.js               # a whole focus and its recap in the real app
 node tools/sat-check.js                   # geometry check for the 3D mascot's orbiting elements
 ```
 
 ## Status
 
-Version 0.9.8, released on 30 December 2026 for Windows and Mac. Orbomi is in beta and updates itself on both.
+Version 0.9.9, released on 1 January 2027 for Windows and Mac. Orbomi is in beta and updates itself on both.
 
 Known gaps:
 - Builds are not code-signed.
