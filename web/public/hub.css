@@ -666,6 +666,9 @@ html.dark .pane::before{background:radial-gradient(90% 60% at 12% 0%,rgba(150,16
 html.dark .side::before{background:radial-gradient(70% 62% at 50% 36%,rgba(117,111,224,.22),rgba(80,90,170,.08) 55%,transparent 75%)}
 html.dark .plinth::before{background:radial-gradient(closest-side,rgba(150,160,240,.18),rgba(150,160,240,0))}
 html.dark .btn.primary:hover{background:#E1E6FC}
+/* 0.9.9: these words kept their daylight brown and green at night (tools/contrast-test.js) */
+html.dark .cvc .ask,html.dark .sh-kv .wt.hot dd{color:#F4C77B}
+html.dark .pill.ok,html.dark .conn.on .c-txt small,html.dark .int.on .int-top small,html.dark .setup.ok .setup-st{color:#8FD0B6}
 html.dark .seg,html.dark .inline-seg{background:rgba(8,10,28,.35)}
 html.dark .seg button[aria-checked="true"],html.dark .inline-seg button[aria-checked="true"]{background:#454C86;color:#fff;box-shadow:0 4px 12px -6px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.08)}
 html.dark .tb-ctl button:hover{background:rgba(255,255,255,.08)}
